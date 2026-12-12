@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+target
+apps/desktop/src-tauri/binaries
+.bun-cache
+.tmp
+bun.lock
+.env
+.env.*
+tasks/

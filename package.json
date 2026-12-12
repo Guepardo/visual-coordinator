@@ -1,0 +1,25 @@
+{
+  "name": "visual-coordinator",
+  "private": true,
+  "packageManager": "bun@1.3.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --cwd apps/backend dev & bun run --cwd apps/desktop dev",
+    "build": "bun run build:backend && bun run build:desktop",
+    "build:backend": "bun run --cwd apps/backend build:sidecar",
+    "build:desktop": "bun run --cwd apps/desktop tauri build",
+    "lint": "bun run --cwd apps/backend lint && bun run --cwd apps/cli lint && bun run --cwd apps/desktop lint",
+    "format": "prettier --write .",
+    "typecheck": "bun run --cwd apps/backend typecheck && bun run --cwd apps/cli typecheck && bun run --cwd apps/desktop typecheck",
+    "test": "bun run --cwd apps/backend test && bun run --cwd apps/cli test && bun run --cwd packages/contracts test",
+    "check": "bun run lint && bun run typecheck && bun run test && bun run format:check",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "prettier": "^3.6.2"
+  }
+}

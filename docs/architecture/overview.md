@@ -1,0 +1,13 @@
+# Visão geral
+
+O aplicativo é um monorepo Bun com três partes independentes:
+
+- `apps/desktop`: shell Tauri v2 e frontend React/TypeScript.
+- `apps/backend`: servidor HTTP em Go executado como processo independente.
+- `packages/contracts`: schemas Zod compartilhados entre consumidores.
+
+O frontend não chama Rust nem acessa dados diretamente. Ele consulta o backend por HTTP REST em `127.0.0.1:4317`. O Tauri é responsável apenas por iniciar, monitorar e encerrar o sidecar.
+
+O backend mantém o modelo de planos e tarefas em SQLite, acessível somente por ele. O schema é versionado por migrations, e as regras de transição, dependência e autorização ficam no domínio e nos casos de uso, antes dos adapters HTTP.
+
+As consultas do desktop usam `/api/plans`. Os comandos dos agentes usam `/api/cli/...`; ambos passam pelos mesmos casos de uso e repositórios. O executável `apps/cli` é um cliente HTTP sem regras de negócio, destinado a agentes e automações do mundo real. O detalhe de um plano agrega tarefas, dependências e eventos para a visualização React Flow.

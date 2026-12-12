@@ -1,0 +1,143 @@
+# Diretrizes para agentes e desenvolvedores
+
+Este documento define como organizar e evoluir o Visual Coordinator. As regras marcadas como **obrigatórias** devem ser seguidas em toda mudança. As estruturas descritas como “pretendidas” são padrões para novas funcionalidades; não significam que todas as camadas já existam.
+
+## Antes de alterar o código
+
+- Leia `docs/architecture/` e `docs/decisions/` antes de modificar a arquitetura.
+- Consulte o código e os padrões já existentes antes de criar abstrações ou novos diretórios.
+- Identifique a responsabilidade arquitetural da mudança e mantenha o escopo mínimo necessário.
+- Preserve a separação entre `apps/desktop`, `apps/backend` e `apps/desktop/src-tauri`.
+- Atualize a documentação quando uma decisão arquitetural mudar.
+
+## Estado atual do repositório
+
+O monorepo Bun contém três partes independentes:
+
+- `apps/desktop`: frontend React/TypeScript servido pelo Vite e empacotado pelo Tauri v2.
+- `apps/backend`: servidor HTTP independente em Go, atualmente com o endpoint `/health`.
+- `packages/contracts`: schemas e tipos compartilhados para contratos externos, atualmente usando Zod.
+
+O frontend comunica-se com o backend por HTTP REST local em `127.0.0.1:4317`. Ele não acessa banco de dados nem chama Rust diretamente. O Tauri somente inicia, monitora e encerra o backend como sidecar. O backend não deve depender de Tauri.
+
+Neste momento, o frontend ainda é pequeno e não possui features formalizadas, e o backend ainda não está dividido em camadas de Clean Architecture. Não crie camadas vazias apenas para antecipar crescimento.
+
+## Frontend: Feature-Based Architecture
+
+O frontend usa Tauri v2, React, TypeScript estrito e Tailwind CSS. Quando shadcn/ui, TanStack Query ou React Flow forem introduzidos por uma necessidade concreta, devem seguir as regras abaixo. A organização deve ser prioritariamente por domínio funcional, e não por uma árvore global de tipos técnicos.
+
+Estrutura de referência (não rígida):
+
+```text
+apps/desktop/src/
+├── app/                 # composição da aplicação, providers e router
+├── features/
+│   ├── plans/
+│   │   ├── components/
+│   │   ├── hooks/
+│   │   ├── services/
+│   │   ├── types/
+│   │   └── index.ts
+│   └── tasks/
+│       ├── components/
+│       ├── hooks/
+│       ├── services/
+│       ├── types/
+│       └── index.ts
+├── components/          # apenas UI genérica e compartilhada
+│   ├── ui/
+│   └── shared/
+├── lib/
+├── hooks/
+└── main.tsx
+```
+
+### Regras do frontend
+
+- Cada feature concentra componentes, hooks, serviços e tipos do seu domínio.
+- Uma feature não acessa a implementação interna de outra. Compartilhamentos devem ser explícitos, justificados e expostos por uma API pública da feature quando necessário.
+- Componentes genéricos ficam fora das features; `shared` não deve virar depósito de código.
+- Componentes devem ter uma responsabilidade clara. Prefira composição e extraia partes apenas quando houver responsabilidade independente ou reutilização real.
+- Não crie abstrações genéricas, diretórios ou camadas vazias prematuramente.
+- Componentes não fazem chamadas HTTP diretamente. A comunicação fica em serviços da feature, e TanStack Query gerencia consultas, mutations, cache e sincronização do estado remoto quando estiver disponível.
+- Não espalhe URLs nem detalhes de transporte pela interface. O frontend consome os contratos HTTP do backend e não reproduz suas regras de negócio.
+- Estado local usa `useState`/`useReducer`; estado remoto usa TanStack Query; estado global só existe quando houver compartilhamento real entre áreas independentes; estado derivado deve ser calculado, não duplicado.
+- Não replique dados do servidor desnecessariamente em estado local ou global.
+- Use os componentes existentes do shadcn/ui e os tokens do tema. Não recrie componentes da biblioteca sem necessidade nem introduza padrões visuais isolados.
+- React Flow deve ser usado somente quando a visualização de DAG for necessária ao domínio.
+- Use TypeScript strict, evite `any`, prefira tipos explícitos nas fronteiras e não use casts apenas para esconder erros. Valide dados externos quando necessário.
+- Teste comportamentos relevantes, componentes e hooks com lógica significativa e fluxos de integração com a API; evite testes acoplados à estrutura interna do componente.
+
+## Backend: Clean Architecture em Go
+
+O backend deve manter as regras de negócio independentes de HTTP, banco de dados, frameworks e demais detalhes de infraestrutura. A regra fundamental é que as dependências apontam para dentro, em direção ao domínio.
+
+Estrutura de referência (ajuste à complexidade real):
+
+```text
+apps/backend/
+├── cmd/
+│   └── api/
+│       └── main.go
+├── internal/
+│   ├── domain/
+│   │   └── plan/
+│   ├── application/
+│   │   └── plan/
+│   ├── adapters/
+│   │   ├── http/
+│   │   └── persistence/
+│   └── infrastructure/
+│       ├── database/
+│       └── config/
+└── go.mod
+```
+
+### Responsabilidades
+
+- **Domain:** conceitos, invariantes e comportamentos centrais. Não conhece HTTP, JSON, SQL ou persistência e não depende de infraestrutura. Protege o estado quando houver invariantes importantes.
+- **Application:** orquestra casos de uso, coordena o domínio e declara as dependências externas que consome. Interfaces devem ficar preferencialmente próximas do consumidor. Não contém apresentação nem detalhes concretos de infraestrutura.
+- **Adapters:** traduz dados entre o mundo externo e a aplicação. Inclui handlers HTTP, DTOs, implementações de repositórios e mapeamentos explícitos. Handlers são finos e não contêm regras de negócio nem operações diretas de banco.
+- **Infrastructure:** inicializa e compõe dependências, configuração, logging, banco e demais integrações técnicas. Não espalhe inicialização pelo código.
+
+Não confunda Entity, Model e DTO: uma Entity tem identidade e comportamento de domínio; Model pode representar persistência ou transporte; nem todo Model é Entity e nem toda Entity precisa de Model separado.
+
+### Regras idiomáticas de Go
+
+- Prefira pacotes curtos, claros e em singular, organizados por coesão. Evite `utils`, `common`, `helpers` e pacotes artificiais.
+- Prefira interfaces pequenas, definidas pelo consumidor. Não crie interfaces apenas para mocks ou por hábito.
+- Retorne erros explicitamente, adicione contexto com `%w` quando apropriado e use `errors.Is`/`errors.As` para inspeção. Não ignore erros nem use `panic` para fluxo normal.
+- Traduza erros internos para respostas HTTP na camada apropriada.
+- Propague `context.Context` em I/O, cancelamento e deadlines; não o armazene em structs de longa duração.
+- Use goroutines somente quando necessário, defina seu ciclo de vida, evite data races e respeite cancelamentos.
+- Prefira testes unitários para domínio e casos de uso, e testes de integração para adapters e infraestrutura. Teste comportamentos observáveis e evite mocks excessivamente complexos.
+
+## Contratos entre frontend e backend
+
+- O backend define os contratos da API e usa DTOs próprios quando necessário; não exponha estruturas internas do domínio diretamente.
+- Use convenções REST e respostas de sucesso e erro consistentes. Documente endpoints novos.
+- Mantenha os tipos do frontend compatíveis com os contratos em `packages/contracts` e atualize schemas e testes quando o contrato mudar.
+- Evite duplicação desnecessária de tipos e regras de validação.
+- A validação obrigatória e de integridade existe no backend. Validações no frontend servem à experiência do usuário e nunca são fronteira de segurança ou integridade do domínio.
+- O frontend não acessa banco de dados diretamente.
+
+## Anti-patterns proibidos
+
+- Regras de negócio no frontend ou em handlers HTTP.
+- Handlers executando operações de banco diretamente.
+- Domínio dependendo de frameworks, HTTP, SQL ou infraestrutura.
+- Features importando detalhes internos umas das outras.
+- Interfaces, repositórios genéricos ou camadas criados sem uma fronteira real.
+- Componentes React gigantes ou estado global para dados que pertencem ao estado remoto.
+- Pacotes `utils` acumulando responsabilidades.
+- Duplicação desnecessária de contratos, validações ou estado do servidor.
+
+## Validação antes de concluir
+
+Execute:
+
+```sh
+make check
+```
+
+Esse comando deve passar antes de concluir uma tarefa. Inclua testes para comportamentos relevantes e, se uma mudança alterar uma decisão arquitetural, atualize `docs/architecture/` ou `docs/decisions/` na mesma alteração.

@@ -1,0 +1,11 @@
+{
+  "name": "@visual-coordinator/backend",
+  "private": true,
+  "scripts": {
+    "dev": "go run ./src",
+    "build:sidecar": "go build -buildvcs=false -trimpath -o ../desktop/src-tauri/binaries/backend-x86_64-unknown-linux-gnu ./src",
+    "lint": "test -z \"$(gofmt -l .)\" && GOCACHE=${GOCACHE:-/tmp/visual-coordinator-go-cache} go vet ./...",
+    "typecheck": "GOCACHE=${GOCACHE:-/tmp/visual-coordinator-go-cache} go test -run '^$' ./...",
+    "test": "GOCACHE=${GOCACHE:-/tmp/visual-coordinator-go-cache} go test ./..."
+  }
+}
