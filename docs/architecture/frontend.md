@@ -4,7 +4,7 @@ O frontend (`apps/desktop`) segue uma arquitetura **feature-based** organizada e
 
 ## Camadas e responsabilidades
 
-- **`src/app/`**: composição da aplicação (`AppProviders`, `AppLayout`, `AppSidebar`, `router`, `NotFoundPage`). Conecta providers globais (`QueryClientProvider`, `TooltipProvider`, `BrowserRouter`), o layout padrão e as rotas.
+- **`src/app/`**: composição da aplicação (`AppProviders`, `AppLayout`, `AppSidebar`, `router`, `NotFoundPage`). Conecta providers globais (`ThemeProvider`, `QueryClientProvider`, `TooltipProvider`, `BrowserRouter`), o layout padrão e as rotas.
 - **`src/features/<domínio>/`**: módulos autocontidos por domínio (atualmente `plans`), contendo:
   - `pages/`: telas associadas diretamente às rotas.
   - `components/`: componentes específicos do domínio (como `PlanGraph`, `PlanEventsCard`, `PlansSidebarGroup`).
@@ -12,7 +12,7 @@ O frontend (`apps/desktop`) segue uma arquitetura **feature-based** organizada e
   - `services/`: comunicação HTTP validada via Zod (`@visual-coordinator/contracts`).
   - `index.ts`: API pública da feature consumida por `src/app/`.
 - **`src/components/ui/`**: primitives e blocos gerados pelo shadcn/ui (`sidebar`, `skeleton`, `card`, `badge`, `alert`, `breadcrumb`, etc.).
-- **`src/components/shared/`**: composições reutilizáveis de UI sem acoplamento a features (`QueryErrorAlert`, `EmptyState`).
+- **`src/components/shared/`**: composições reutilizáveis de UI sem acoplamento a features (`QueryErrorAlert`, `EmptyState`, `ThemeProvider`, `ThemeToggle`).
 
 ## Layout padrão (`sidebar-01`)
 
@@ -23,7 +23,7 @@ O shell da aplicação usa o layout `sidebar-01` do shadcn/ui:
   - Navegação principal (`Todos os planos` -> `/plans`).
   - Lista dinâmica de planos (`PlansSidebarGroup`) vinda do backend, com destaque da rota ativa.
 - **Content (`SidebarInset`)**:
-  - Barra superior fixa com `SidebarTrigger`, separador e `Breadcrumb` contextual derivado da rota atual.
+  - Barra superior fixa com `SidebarTrigger`, separador, `Breadcrumb` contextual derivado da rota atual e seletor de tema (`ThemeToggle`).
   - Área principal renderizando `<Outlet />` com a rota ativa.
 
 ## Rotas definidas

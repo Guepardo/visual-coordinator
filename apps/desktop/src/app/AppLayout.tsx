@@ -1,4 +1,5 @@
 import { Link, Outlet, useMatch, useParams } from 'react-router-dom';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -62,6 +63,9 @@ export function AppLayout() {
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
           <AppBreadcrumb />
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+          </div>
         </header>
         <main className="flex flex-1 flex-col gap-4 p-4 md:p-6">
           <Outlet />

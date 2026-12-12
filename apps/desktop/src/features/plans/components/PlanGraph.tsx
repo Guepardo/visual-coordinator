@@ -3,6 +3,7 @@ import type { PlanAggregate, Task } from '@visual-coordinator/contracts';
 import '@xyflow/react/dist/style.css';
 import { WorkflowIcon } from 'lucide-react';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { useTheme } from '@/components/shared/ThemeProvider';
 import { Card, CardContent } from '@/components/ui/card';
 
 const TASK_STATUS_COLORS: Record<Task['status'], string> = {
@@ -14,6 +15,8 @@ const TASK_STATUS_COLORS: Record<Task['status'], string> = {
 };
 
 export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
+  const { resolvedTheme } = useTheme();
+
   if (aggregate.tasks.length === 0) {
     return (
       <EmptyState
@@ -50,7 +53,7 @@ export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
   return (
     <Card className="overflow-hidden py-0">
       <CardContent className="h-[520px] p-0">
-        <ReactFlow nodes={nodes} edges={edges} fitView>
+        <ReactFlow nodes={nodes} edges={edges} colorMode={resolvedTheme} fitView>
           <Background color="var(--border)" />
           <Controls />
         </ReactFlow>
