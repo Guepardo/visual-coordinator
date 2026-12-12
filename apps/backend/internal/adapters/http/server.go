@@ -51,7 +51,12 @@ func (s *Server) listPlans(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"plans": items})
+	runningTasks, err := s.service.ListRunningTasks(r.Context(), 3)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"plans": items, "running_tasks": runningTasks})
 }
 
 func (s *Server) getPlan(w http.ResponseWriter, r *http.Request) {

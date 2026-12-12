@@ -35,6 +35,32 @@ func (r *Repository) ListPlans(ctx context.Context) ([]planapp.Plan, error) {
 	return result, rows.Err()
 }
 
+func (r *Repository) ListRunningTasks(ctx context.Context, limit int) ([]planapp.RunningTaskSummary, error) {
+	if limit <= 0 {
+		limit = 3
+	}
+	rows, err := r.store.db.QueryContext(ctx, `
+		SELECT tasks.id, tasks.plan_id, plans.title, tasks.title, tasks.status, tasks.assigned_to, tasks.updated_at
+		FROM tasks
+		JOIN plans ON plans.id = tasks.plan_id
+		WHERE tasks.status = ?
+		ORDER BY tasks.updated_at DESC, tasks.id
+		LIMIT ?`, task.Running, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []planapp.RunningTaskSummary
+	for rows.Next() {
+		var item planapp.RunningTaskSummary
+		if err := rows.Scan(&item.ID, &item.PlanID, &item.PlanTitle, &item.Title, &item.Status, &item.AssignedTo, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
 func (r *Repository) GetPlan(ctx context.Context, planID string) (planapp.Aggregate, error) {
 	var result planapp.Aggregate
 	if err := r.store.db.QueryRowContext(ctx, "SELECT id, title, description, status, created_at, updated_at FROM plans WHERE id = ?", planID).

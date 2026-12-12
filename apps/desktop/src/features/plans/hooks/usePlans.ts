@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Plan, PlanAggregate } from '@visual-coordinator/contracts';
-import { getPlan, listPlans } from '../services/plans';
+import type { PlanAggregate } from '@visual-coordinator/contracts';
+import { getPlan, listPlans, type PlansOverview } from '../services/plans';
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -11,7 +11,7 @@ export const plansKeys = {
 };
 
 export function usePlansQuery() {
-  return useQuery<Plan[]>({
+  return useQuery<PlansOverview>({
     queryKey: plansKeys.list(),
     queryFn: listPlans,
     refetchInterval: POLL_INTERVAL_MS,

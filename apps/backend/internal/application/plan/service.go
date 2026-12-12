@@ -21,6 +21,16 @@ type Plan struct {
 	UpdatedAt   time.Time         `json:"updated_at"`
 }
 
+type RunningTaskSummary struct {
+	ID         string            `json:"id"`
+	PlanID     string            `json:"plan_id"`
+	PlanTitle  string            `json:"plan_title"`
+	Title      string            `json:"title"`
+	Status     domaintask.Status `json:"status"`
+	AssignedTo string            `json:"assigned_to"`
+	UpdatedAt  time.Time         `json:"updated_at"`
+}
+
 type Task struct {
 	ID          string            `json:"id"`
 	PlanID      string            `json:"plan_id"`
@@ -59,6 +69,7 @@ type Aggregate struct {
 
 type Repository interface {
 	ListPlans(context.Context) ([]Plan, error)
+	ListRunningTasks(context.Context, int) ([]RunningTaskSummary, error)
 	GetPlan(context.Context, string) (Aggregate, error)
 	CreatePlan(context.Context, string, string, string) (Plan, error)
 	CreateTask(context.Context, string, string, string, int, string) (Task, error)
@@ -77,6 +88,10 @@ func NewService(repository Repository) *Service { return &Service{repository: re
 
 func (s *Service) ListPlans(ctx context.Context) ([]Plan, error) {
 	return s.repository.ListPlans(ctx)
+}
+
+func (s *Service) ListRunningTasks(ctx context.Context, limit int) ([]RunningTaskSummary, error) {
+	return s.repository.ListRunningTasks(ctx, limit)
 }
 
 func (s *Service) GetPlan(ctx context.Context, id string) (Aggregate, error) {

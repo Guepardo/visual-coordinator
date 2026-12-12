@@ -17,7 +17,7 @@ describe('plan contracts', () => {
     updated_at: 'now',
   };
   it('accepts plan list and aggregate responses', () => {
-    expect(plansResponseSchema.parse({ plans: [plan] }).plans).toHaveLength(1);
+    expect(plansResponseSchema.parse({ plans: [plan], running_tasks: [] }).plans).toHaveLength(1);
     expect(
       planAggregateSchema.parse({ plan, tasks: [], dependencies: [], events: [] }).tasks,
     ).toEqual([]);

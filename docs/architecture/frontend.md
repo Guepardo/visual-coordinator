@@ -22,6 +22,7 @@ O shell da aplicação usa o layout `sidebar-01` do shadcn/ui:
   - Cabeçalho com identificação do aplicativo e busca local (`SearchForm`) para filtrar planos.
   - Navegação principal (`Todos os planos` -> `/plans`).
   - Lista dinâmica de planos (`PlansSidebarGroup`) vinda do backend, com destaque da rota ativa.
+- Seção `Executando agora` na mesma consulta, mostrando até três tarefas com status `running` e o plano relacionado.
 - **Content (`SidebarInset`)**:
   - Barra superior fixa com `SidebarTrigger`, separador, `Breadcrumb` contextual derivado da rota atual e seletor de tema (`ThemeToggle`).
   - Área principal renderizando `<Outlet />` com a rota ativa.

@@ -44,7 +44,7 @@ export function PlansOverviewPage() {
           onRetry={() => void plansQuery.refetch()}
           isRetrying={plansQuery.isFetching}
         />
-      ) : plansQuery.data.length === 0 ? (
+      ) : plansQuery.data.plans.length === 0 ? (
         <EmptyState
           icon={<FolderKanbanIcon className="size-8" />}
           title="Nenhum plano criado"
@@ -52,7 +52,7 @@ export function PlansOverviewPage() {
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {plansQuery.data.map((plan) => (
+          {plansQuery.data.plans.map((plan) => (
             <Link key={plan.id} to={`/plans/${plan.id}`} className="group block">
               <Card className="h-full transition-colors group-hover:bg-accent/40">
                 <CardHeader>

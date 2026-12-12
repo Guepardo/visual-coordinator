@@ -45,7 +45,19 @@ export const eventSchema = z.object({
   payload: z.record(z.string(), z.unknown()),
   created_at: z.string(),
 });
-export const plansResponseSchema = z.object({ plans: z.array(planSchema) });
+export const runningTaskSummarySchema = z.object({
+  id: z.string(),
+  plan_id: z.string(),
+  plan_title: z.string(),
+  title: z.string(),
+  status: z.literal('running'),
+  assigned_to: z.string(),
+  updated_at: z.string(),
+});
+export const plansResponseSchema = z.object({
+  plans: z.array(planSchema),
+  running_tasks: z.array(runningTaskSummarySchema),
+});
 export const planAggregateSchema = z.object({
   plan: planSchema,
   tasks: z.array(taskSchema),
@@ -55,3 +67,4 @@ export const planAggregateSchema = z.object({
 export type Plan = z.infer<typeof planSchema>;
 export type Task = z.infer<typeof taskSchema>;
 export type PlanAggregate = z.infer<typeof planAggregateSchema>;
+export type RunningTaskSummary = z.infer<typeof runningTaskSummarySchema>;
