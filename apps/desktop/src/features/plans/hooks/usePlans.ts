@@ -1,0 +1,28 @@
+import { useQuery } from '@tanstack/react-query';
+import type { Plan, PlanAggregate } from '@visual-coordinator/contracts';
+import { getPlan, listPlans } from '../services/plans';
+
+const POLL_INTERVAL_MS = 5000;
+
+export const plansKeys = {
+  all: ['plans'] as const,
+  list: () => [...plansKeys.all, 'list'] as const,
+  detail: (id: string) => [...plansKeys.all, 'detail', id] as const,
+};
+
+export function usePlansQuery() {
+  return useQuery<Plan[]>({
+    queryKey: plansKeys.list(),
+    queryFn: listPlans,
+    refetchInterval: POLL_INTERVAL_MS,
+  });
+}
+
+export function usePlanQuery(planId: string | undefined) {
+  return useQuery<PlanAggregate>({
+    queryKey: plansKeys.detail(planId ?? ''),
+    queryFn: () => getPlan(planId!),
+    enabled: Boolean(planId),
+    refetchInterval: POLL_INTERVAL_MS,
+  });
+}

@@ -1,5 +1,10 @@
-import { PlansScreen } from './features/plans/components/PlansScreen';
+import { AppProviders } from './app/AppProviders';
+import { AppRouter } from './app/router';
 
 export function App() {
-  return <PlansScreen />;
+  return (
+    <AppProviders>
+      <AppRouter />
+    </AppProviders>
+  );
 }

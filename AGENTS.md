@@ -20,33 +20,39 @@ O monorepo Bun contém três partes independentes:
 
 O frontend comunica-se com o backend por HTTP REST local em `127.0.0.1:4317`. Ele não acessa banco de dados nem chama Rust diretamente. O Tauri somente inicia, monitora e encerra o backend como sidecar. O backend não deve depender de Tauri.
 
-Neste momento, o frontend ainda é pequeno e não possui features formalizadas, e o backend ainda não está dividido em camadas de Clean Architecture. Não crie camadas vazias apenas para antecipar crescimento.
+Neste momento, o frontend já adota arquitetura baseada em features (com a feature `plans`, roteamento via `react-router-dom` e layout padrão `sidebar-01` do shadcn/ui), enquanto o backend ainda não está dividido em camadas completas de Clean Architecture. Não crie camadas vazias apenas para antecipar crescimento.
 
 ## Frontend: Feature-Based Architecture
 
-O frontend usa Tauri v2, React, TypeScript estrito e Tailwind CSS. Quando shadcn/ui, TanStack Query ou React Flow forem introduzidos por uma necessidade concreta, devem seguir as regras abaixo. A organização deve ser prioritariamente por domínio funcional, e não por uma árvore global de tipos técnicos.
+O frontend usa Tauri v2, React, TypeScript estrito, Tailwind CSS v4, shadcn/ui (design default), `react-router-dom`, TanStack Query e React Flow. A organização deve ser prioritariamente por domínio funcional, e não por uma árvore global de tipos técnicos.
 
-Estrutura de referência (não rígida):
+Estrutura de referência:
 
 ```text
 apps/desktop/src/
-├── app/                 # composição da aplicação, providers e router
+├── app/                 # composição da aplicação: providers, layout (sidebar-01), sidebar e router
+│   ├── AppLayout.tsx
+│   ├── AppProviders.tsx
+│   ├── AppSidebar.tsx
+│   ├── NotFoundPage.tsx
+│   └── router.tsx
 ├── features/
 │   ├── plans/
 │   │   ├── components/
 │   │   ├── hooks/
+│   │   ├── pages/
 │   │   ├── services/
-│   │   ├── types/
 │   │   └── index.ts
-│   └── tasks/
+│   └── tasks/           # padrão pretendido quando a feature existir
 │       ├── components/
 │       ├── hooks/
+│       ├── pages/
 │       ├── services/
 │       ├── types/
 │       └── index.ts
 ├── components/          # apenas UI genérica e compartilhada
-│   ├── ui/
-│   └── shared/
+│   ├── ui/              # componentes gerados pelo shadcn/ui
+│   └── shared/          # composições compartilhadas de UI (ex: QueryErrorAlert, EmptyState)
 ├── lib/
 ├── hooks/
 └── main.tsx
@@ -54,17 +60,23 @@ apps/desktop/src/
 
 ### Regras do frontend
 
-- Cada feature concentra componentes, hooks, serviços e tipos do seu domínio.
+- Cada feature concentra páginas (`pages/`), componentes, hooks, serviços e tipos do seu domínio, expondo somente o necessário via `index.ts`.
 - Uma feature não acessa a implementação interna de outra. Compartilhamentos devem ser explícitos, justificados e expostos por uma API pública da feature quando necessário.
-- Componentes genéricos ficam fora das features; `shared` não deve virar depósito de código.
+- Componentes genéricos ficam fora das features; `shared` não deve virar depósito de código e `components/` nunca importa de `features/`.
+- O shell padrão da aplicação usa o layout `sidebar-01` do shadcn/ui (`AppLayout` + `AppSidebar`), mantendo navegação e seleção de contexto na sidebar e visualização principal nas rotas dentro de `SidebarInset`.
+- As rotas da aplicação devem ser bem definidas e centralizadas em `src/app/router.tsx` com `react-router-dom`; páginas pertencem à respectiva feature em `features/<domínio>/pages/`.
 - Componentes devem ter uma responsabilidade clara. Prefira composição e extraia partes apenas quando houver responsabilidade independente ou reutilização real.
 - Não crie abstrações genéricas, diretórios ou camadas vazias prematuramente.
-- Componentes não fazem chamadas HTTP diretamente. A comunicação fica em serviços da feature, e TanStack Query gerencia consultas, mutations, cache e sincronização do estado remoto quando estiver disponível.
+- Componentes não fazem chamadas HTTP diretamente. A comunicação fica em serviços da feature, e TanStack Query gerencia consultas, mutations, cache e sincronização do estado remoto.
 - Não espalhe URLs nem detalhes de transporte pela interface. O frontend consome os contratos HTTP do backend e não reproduz suas regras de negócio.
 - Estado local usa `useState`/`useReducer`; estado remoto usa TanStack Query; estado global só existe quando houver compartilhamento real entre áreas independentes; estado derivado deve ser calculado, não duplicado.
 - Não replique dados do servidor desnecessariamente em estado local ou global.
-- Use os componentes existentes do shadcn/ui e os tokens do tema. Não recrie componentes da biblioteca sem necessidade nem introduza padrões visuais isolados.
-- React Flow deve ser usado somente quando a visualização de DAG for necessária ao domínio.
+- **Sempre que possível, utilize os componentes e blocos do shadcn/ui** (`src/components/ui/`) e os tokens do tema padrão (`src/styles.css`). Adicione novos primitives via CLI (`npx shadcn@latest add ...`) em vez de recriar componentes ou introduzir estilos isolados.
+- **Todo componente ou página que depende de rede deve implementar explicitamente os estados**:
+  - **Carregando**: usar `Skeleton` (ou `SidebarMenuSkeleton`) do shadcn/ui mantendo proporções próximas ao conteúdo final.
+  - **Falhou**: apresentar mensagem de erro clara (como `Alert` / `QueryErrorAlert`) com ação de nova tentativa (`refetch`).
+  - **Empty (vazio)**: exibir estado vazio explícito (`EmptyState` ou equivalente) quando não houver itens ou resultados.
+- React Flow deve ser usado somente quando a visualização de DAG for necessária ao domínio, respeitando os tokens do tema padrão.
 - Use TypeScript strict, evite `any`, prefira tipos explícitos nas fronteiras e não use casts apenas para esconder erros. Valide dados externos quando necessário.
 - Teste comportamentos relevantes, componentes e hooks com lógica significativa e fluxos de integração com a API; evite testes acoplados à estrutura interna do componente.
 
