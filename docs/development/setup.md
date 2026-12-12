@@ -7,17 +7,17 @@ make setup
 make dev
 ```
 
-`make dev` inicia o backend e o frontend Vite. Para validar o backend isoladamente:
+`make dev` inicia o backend e o frontend Vite no mesmo processo de desenvolvimento e encerra ambos ao usar Ctrl+C. Para executar o aplicativo desktop Tauri completo, incluindo o sidecar real:
+
+```sh
+make dev-tauri
+```
+
+Para validar o backend isoladamente:
 
 ```sh
 bun run --cwd apps/backend dev
 curl http://127.0.0.1:4317/health
-```
-
-Para executar o desktop com o sidecar real:
-
-```sh
-bun run --cwd apps/desktop tauri:dev
 ```
 
 O cliente CLI pode ser compilado e usado contra o backend local:
@@ -34,6 +34,12 @@ Para criar um cenário visual complexo com tarefas, dependências, eventos e uma
 
 ```sh
 DELAY_SECONDS=0.5 ./scripts/demo-complex-plan.sh
+```
+
+Para simular o ciclo completo de uma única tarefa, com várias etapas, logs, resultado e conclusão:
+
+```sh
+DELAY_SECONDS=0.5 ./scripts/demo-task-lifecycle.sh
 ```
 
 O build de produção da plataforma atual é feito com:

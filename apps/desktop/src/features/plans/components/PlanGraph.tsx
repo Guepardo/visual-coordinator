@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { Background, Controls, MarkerType, ReactFlow, type Edge } from '@xyflow/react';
 import type { PlanAggregate } from '@visual-coordinator/contracts';
 import '@xyflow/react/dist/style.css';
@@ -6,6 +7,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { useTheme } from '@/components/shared/ThemeProvider';
 import { Card, CardContent } from '@/components/ui/card';
 import { TaskNode, type TaskFlowNode } from './TaskNode';
+import { getTaskTiming } from './taskTiming';
 
 const nodeTypes = { task: TaskNode };
 
@@ -25,6 +27,14 @@ function getTaskLevel(
 
 export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
   const { resolvedTheme } = useTheme();
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => {
+    const hasRunningTask = aggregate.tasks.some((task) => task.status === 'running');
+    if (!hasRunningTask) return undefined;
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [aggregate.tasks]);
+
   if (aggregate.tasks.length === 0) {
     return (
       <EmptyState
@@ -64,6 +74,8 @@ export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
         task,
         dependencyCount: dependenciesByTask.get(task.id)?.length ?? 0,
         dependentCount: dependentsByTask.get(task.id)?.length ?? 0,
+        ...getTaskTiming(task, aggregate.events),
+        now,
       },
     };
   });

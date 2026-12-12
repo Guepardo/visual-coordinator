@@ -52,6 +52,7 @@ export const runningTaskSummarySchema = z.object({
   title: z.string(),
   status: z.literal('running'),
   assigned_to: z.string(),
+  started_at: z.string().nullable(),
   updated_at: z.string(),
 });
 export const plansResponseSchema = z.object({

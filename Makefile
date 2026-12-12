@@ -1,10 +1,21 @@
-.PHONY: setup dev lint format typecheck test build check
+SHELL := /bin/bash
+
+.PHONY: setup dev dev-tauri lint format typecheck test build check
 
 setup:
 	bun install
 
 dev:
-	bun run dev
+	@set -euo pipefail; \
+	backend_pid=; \
+	cleanup() { status=$$?; trap - EXIT INT TERM; if [[ -n "$$backend_pid" ]]; then kill "$$backend_pid" 2>/dev/null || true; wait "$$backend_pid" 2>/dev/null || true; fi; exit "$$status"; }; \
+	trap cleanup EXIT INT TERM; \
+	bun run --cwd apps/backend dev & backend_pid=$$!; \
+	echo "Backend iniciado (PID $$backend_pid). Frontend disponível em http://localhost:1420"; \
+	bun run --cwd apps/desktop dev
+
+dev-tauri:
+	bun run --cwd apps/desktop tauri:dev
 
 lint:
 	bun run lint

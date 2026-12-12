@@ -4,8 +4,16 @@ import type { Task } from '@visual-coordinator/contracts';
 import { CheckCircle2Icon, CircleAlertIcon, CircleDotIcon, CircleIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { formatElapsed } from './taskTiming';
 
-export type TaskNodeData = { task: Task; dependencyCount: number; dependentCount: number };
+export type TaskNodeData = {
+  task: Task;
+  dependencyCount: number;
+  dependentCount: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  now: number;
+};
 export type TaskFlowNode = Node<TaskNodeData, 'task'>;
 
 const STATUS_META: Record<
@@ -47,6 +55,12 @@ export function TaskNode({ data, selected }: NodeProps<TaskFlowNode>) {
           {data.dependencyCount} dep. · {data.dependentCount} seg.
         </span>
       </div>
+      {data.startedAt !== null ? (
+        <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+          {data.task.status === 'completed' && data.finishedAt !== null ? 'Levou' : 'Em execução'}{' '}
+          {formatElapsed((data.finishedAt ?? data.now) - data.startedAt)}
+        </p>
+      ) : null}
       {data.task.assigned_to ? (
         <p className="mt-2 truncate text-[11px] text-muted-foreground">
           agente: {data.task.assigned_to}

@@ -24,7 +24,7 @@ func (r *Repository) ListPlans(ctx context.Context) ([]planapp.Plan, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var result []planapp.Plan
+	result := make([]planapp.Plan, 0)
 	for rows.Next() {
 		var item planapp.Plan
 		if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
@@ -40,7 +40,9 @@ func (r *Repository) ListRunningTasks(ctx context.Context, limit int) ([]planapp
 		limit = 3
 	}
 	rows, err := r.store.db.QueryContext(ctx, `
-		SELECT tasks.id, tasks.plan_id, plans.title, tasks.title, tasks.status, tasks.assigned_to, tasks.updated_at
+		SELECT tasks.id, tasks.plan_id, plans.title, tasks.title, tasks.status, tasks.assigned_to,
+		       (SELECT MIN(created_at) FROM task_events WHERE task_id = tasks.id AND type = 'task.started'),
+		       tasks.updated_at
 		FROM tasks
 		JOIN plans ON plans.id = tasks.plan_id
 		WHERE tasks.status = ?
@@ -50,19 +52,44 @@ func (r *Repository) ListRunningTasks(ctx context.Context, limit int) ([]planapp
 		return nil, err
 	}
 	defer rows.Close()
-	var result []planapp.RunningTaskSummary
+	result := make([]planapp.RunningTaskSummary, 0)
 	for rows.Next() {
 		var item planapp.RunningTaskSummary
-		if err := rows.Scan(&item.ID, &item.PlanID, &item.PlanTitle, &item.Title, &item.Status, &item.AssignedTo, &item.UpdatedAt); err != nil {
+		var startedAt sql.NullString
+		if err := rows.Scan(&item.ID, &item.PlanID, &item.PlanTitle, &item.Title, &item.Status, &item.AssignedTo, &startedAt, &item.UpdatedAt); err != nil {
 			return nil, err
+		}
+		if startedAt.Valid {
+			parsedStartedAt, err := parseStoredTime(startedAt.String)
+			if err != nil {
+				return nil, fmt.Errorf("parse task start time: %w", err)
+			}
+			item.StartedAt = &parsedStartedAt
 		}
 		result = append(result, item)
 	}
 	return result, rows.Err()
 }
 
+func parseStoredTime(value string) (time.Time, error) {
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		"2006-01-02 15:04:05.999999999 -0700 MST",
+		"2006-01-02 15:04:05 -0700 MST",
+	} {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("unsupported timestamp format %q", value)
+}
+
 func (r *Repository) GetPlan(ctx context.Context, planID string) (planapp.Aggregate, error) {
-	var result planapp.Aggregate
+	result := planapp.Aggregate{
+		Tasks:        make([]planapp.Task, 0),
+		Dependencies: make([]planapp.Dependency, 0),
+		Events:       make([]planapp.Event, 0),
+	}
 	if err := r.store.db.QueryRowContext(ctx, "SELECT id, title, description, status, created_at, updated_at FROM plans WHERE id = ?", planID).
 		Scan(&result.Plan.ID, &result.Plan.Title, &result.Plan.Description, &result.Plan.Status, &result.Plan.CreatedAt, &result.Plan.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

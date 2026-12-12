@@ -28,6 +28,7 @@ type RunningTaskSummary struct {
 	Title      string            `json:"title"`
 	Status     domaintask.Status `json:"status"`
 	AssignedTo string            `json:"assigned_to"`
+	StartedAt  *time.Time        `json:"started_at"`
 	UpdatedAt  time.Time         `json:"updated_at"`
 }
 

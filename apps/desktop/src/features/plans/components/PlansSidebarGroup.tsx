@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { AlertCircleIcon, FolderKanbanIcon, LoaderCircleIcon, RefreshCwIcon } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -11,10 +12,12 @@ import {
   SidebarMenuSkeleton,
 } from '@/components/ui/sidebar';
 import { usePlansQuery } from '../hooks/usePlans';
+import { formatElapsed } from './taskTiming';
 
 export function PlansSidebarGroup({ searchQuery = '' }: { searchQuery?: string }) {
   const { planId } = useParams<{ planId: string }>();
   const plansQuery = usePlansQuery();
+  const [now, setNow] = React.useState(() => Date.now());
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const plans = plansQuery.data?.plans ?? [];
   const runningTasks = plansQuery.data?.runningTasks ?? [];
@@ -28,6 +31,12 @@ export function PlansSidebarGroup({ searchQuery = '' }: { searchQuery?: string }
           task.plan_title.toLowerCase().includes(normalizedSearch),
       )
     : runningTasks;
+
+  React.useEffect(() => {
+    if (runningTasks.length === 0) return undefined;
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [runningTasks.length]);
 
   return (
     <SidebarGroup>
@@ -77,7 +86,10 @@ export function PlansSidebarGroup({ searchQuery = '' }: { searchQuery?: string }
                         <span className="min-w-0">
                           <span className="block truncate">{task.title}</span>
                           <span className="block truncate text-[11px] font-normal text-muted-foreground">
-                            {task.plan_title}
+                            {task.plan_title} ·{' '}
+                            {task.started_at
+                              ? formatElapsed(now - Date.parse(task.started_at))
+                              : '00:00:00'}
                           </span>
                         </span>
                       </Link>

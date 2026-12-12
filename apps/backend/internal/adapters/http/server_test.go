@@ -57,3 +57,30 @@ func TestCLIAndFrontendPlanFlow(t *testing.T) {
 		t.Fatalf("expected task and events, got %+v", aggregate)
 	}
 }
+
+func TestListPlansReturnsArraysWhenThereIsNoData(t *testing.T) {
+	store, err := sqlite.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	handler := NewServer(planapp.NewService(sqlite.NewRepository(store))).Handler()
+
+	request := httptest.NewRequest(http.MethodGet, "/api/plans", nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected plans response, got %d", recorder.Code)
+	}
+
+	var response struct {
+		Plans        []json.RawMessage `json:"plans"`
+		RunningTasks []json.RawMessage `json:"running_tasks"`
+	}
+	if err := json.NewDecoder(recorder.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Plans == nil || response.RunningTasks == nil {
+		t.Fatalf("expected arrays in empty response, got %+v", response)
+	}
+}
