@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Background, Controls, MarkerType, ReactFlow, type Edge } from '@xyflow/react';
 import type { PlanAggregate } from '@visual-coordinator/contracts';
+import dagre from '@dagrejs/dagre';
 import '@xyflow/react/dist/style.css';
 import { WorkflowIcon } from 'lucide-react';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -10,19 +11,38 @@ import { TaskNode, type TaskFlowNode } from './TaskNode';
 import { getTaskTiming } from './taskTiming';
 
 const nodeTypes = { task: TaskNode };
+const nodeWidth = 240;
+const nodeHeight = 150;
 
-function getTaskLevel(
-  taskId: string,
-  dependenciesByTask: Map<string, string[]>,
-  visiting = new Set<string>(),
-): number {
-  if (visiting.has(taskId)) return 0;
-  const dependencies = dependenciesByTask.get(taskId) ?? [];
-  if (dependencies.length === 0) return 0;
-  const nextVisiting = new Set(visiting).add(taskId);
-  return (
-    Math.max(...dependencies.map((id) => getTaskLevel(id, dependenciesByTask, nextVisiting))) + 1
-  );
+function getLayoutedNodes(nodes: TaskFlowNode[], edges: Edge[]): TaskFlowNode[] {
+  const graph = new dagre.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
+  graph.setGraph({
+    rankdir: 'LR',
+    nodesep: 48,
+    ranksep: 120,
+    marginx: 40,
+    marginy: 40,
+  });
+
+  for (const node of nodes) {
+    graph.setNode(node.id, { width: nodeWidth, height: nodeHeight });
+  }
+  for (const edge of edges) {
+    graph.setEdge(edge.source, edge.target);
+  }
+
+  dagre.layout(graph);
+
+  return nodes.map((node) => {
+    const layout = graph.node(node.id) as { x: number; y: number };
+    return {
+      ...node,
+      position: {
+        x: layout.x - nodeWidth / 2,
+        y: layout.y - nodeHeight / 2,
+      },
+    };
+  });
 }
 
 export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
@@ -58,27 +78,19 @@ export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
     ]);
   }
 
-  const levels = new Map<string, number>();
-  for (const task of aggregate.tasks)
-    levels.set(task.id, getTaskLevel(task.id, dependenciesByTask));
-  const levelCounts = new Map<number, number>();
-  const nodes: TaskFlowNode[] = aggregate.tasks.map((task) => {
-    const level = levels.get(task.id) ?? 0;
-    const row = levelCounts.get(level) ?? 0;
-    levelCounts.set(level, row + 1);
-    return {
-      id: task.id,
-      type: 'task',
-      position: { x: level * 340, y: row * 180 },
-      data: {
-        task,
-        dependencyCount: dependenciesByTask.get(task.id)?.length ?? 0,
-        dependentCount: dependentsByTask.get(task.id)?.length ?? 0,
-        ...getTaskTiming(task, aggregate.events),
-        now,
-      },
-    };
-  });
+  const nodes: TaskFlowNode[] = aggregate.tasks.map((task) => ({
+    id: task.id,
+    type: 'task',
+    position: { x: 0, y: 0 },
+    zIndex: 1,
+    data: {
+      task,
+      dependencyCount: dependenciesByTask.get(task.id)?.length ?? 0,
+      dependentCount: dependentsByTask.get(task.id)?.length ?? 0,
+      ...getTaskTiming(task, aggregate.events),
+      now,
+    },
+  }));
   const edges: Edge[] = aggregate.dependencies.map((dependency) => ({
     id: `${dependency.depends_on_task_id}-${dependency.task_id}`,
     source: dependency.depends_on_task_id,
@@ -88,12 +100,13 @@ export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
     markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--muted-foreground)' },
     style: { stroke: 'var(--muted-foreground)', strokeWidth: 1.5 },
   }));
+  const layoutedNodes = getLayoutedNodes(nodes, edges);
 
   return (
     <Card className="overflow-hidden py-0">
       <CardContent className="h-[560px] p-0">
         <ReactFlow
-          nodes={nodes}
+          nodes={layoutedNodes}
           edges={edges}
           nodeTypes={nodeTypes}
           colorMode={resolvedTheme}

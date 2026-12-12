@@ -18,13 +18,38 @@ export type TaskFlowNode = Node<TaskNodeData, 'task'>;
 
 const STATUS_META: Record<
   Task['status'],
-  { label: string; icon: typeof CircleIcon; className: string }
+  { label: string; icon: typeof CircleIcon; className: string; cardClassName: string }
 > = {
-  pending: { label: 'Pendente', icon: CircleIcon, className: 'text-muted-foreground' },
-  ready: { label: 'Pronta', icon: CircleDotIcon, className: 'text-chart-4' },
-  running: { label: 'Executando', icon: CircleDotIcon, className: 'text-sidebar-primary' },
-  needs_attention: { label: 'Atenção', icon: CircleAlertIcon, className: 'text-destructive' },
-  completed: { label: 'Concluída', icon: CheckCircle2Icon, className: 'text-chart-2' },
+  pending: {
+    label: 'Pendente',
+    icon: CircleIcon,
+    className: 'text-muted-foreground',
+    cardClassName: 'border-l-muted-foreground/50',
+  },
+  ready: {
+    label: 'Pronta',
+    icon: CircleDotIcon,
+    className: 'text-warning',
+    cardClassName: 'border-l-warning',
+  },
+  running: {
+    label: 'Executando',
+    icon: CircleDotIcon,
+    className: 'text-sidebar-primary',
+    cardClassName: 'border-l-sidebar-primary shadow-sidebar-primary/10',
+  },
+  needs_attention: {
+    label: 'Atenção',
+    icon: CircleAlertIcon,
+    className: 'text-destructive',
+    cardClassName: 'border-l-destructive',
+  },
+  completed: {
+    label: 'Concluída',
+    icon: CheckCircle2Icon,
+    className: 'text-success',
+    cardClassName: 'border-l-success',
+  },
 };
 
 export function TaskNode({ data, selected }: NodeProps<TaskFlowNode>) {
@@ -32,10 +57,11 @@ export function TaskNode({ data, selected }: NodeProps<TaskFlowNode>) {
   const StatusIcon = meta.icon;
   return (
     <div
+      data-status={data.task.status}
       className={cn(
-        'relative min-w-60 rounded-xl border bg-card p-3 text-card-foreground shadow-sm transition-shadow hover:shadow-md',
+        'relative min-w-60 rounded-xl border border-l-4 bg-card p-3 text-card-foreground shadow-sm transition-shadow hover:shadow-md',
+        meta.cardClassName,
         selected && 'ring-2 ring-ring ring-offset-2 ring-offset-background',
-        data.task.status === 'running' && 'border-sidebar-primary/70',
       )}
     >
       <Handle
