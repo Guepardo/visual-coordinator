@@ -59,7 +59,7 @@ export function TaskNode({ data, selected }: NodeProps<TaskFlowNode>) {
     <div
       data-status={data.task.status}
       className={cn(
-        'relative min-w-60 rounded-xl border border-l-4 bg-card p-3 text-card-foreground shadow-sm transition-shadow hover:shadow-md',
+        'relative min-w-60 cursor-pointer rounded-xl border border-l-4 bg-card p-3 text-card-foreground shadow-sm transition-shadow hover:shadow-md',
         meta.cardClassName,
         selected && 'ring-2 ring-ring ring-offset-2 ring-offset-background',
       )}

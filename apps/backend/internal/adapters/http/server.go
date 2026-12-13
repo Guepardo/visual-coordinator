@@ -64,12 +64,21 @@ func (s *Server) getPlan(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	id := strings.TrimPrefix(r.URL.Path, "/api/plans/")
-	if id == "" || strings.Contains(id, "/") {
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/plans/"), "/"), "/")
+	if len(parts) == 3 && parts[1] == "tasks" {
+		item, err := s.service.GetTaskDetail(r.Context(), parts[0], parts[2])
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, item)
+		return
+	}
+	if len(parts) != 1 || parts[0] == "" {
 		writeErrorStatus(w, http.StatusNotFound, "not_found", "plan not found")
 		return
 	}
-	item, err := s.service.GetPlan(r.Context(), id)
+	item, err := s.service.GetPlan(r.Context(), parts[0])
 	if err != nil {
 		writeError(w, err)
 		return

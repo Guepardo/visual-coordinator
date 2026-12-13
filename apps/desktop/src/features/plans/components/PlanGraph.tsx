@@ -4,6 +4,7 @@ import type { PlanAggregate } from '@visual-coordinator/contracts';
 import dagre from '@dagrejs/dagre';
 import '@xyflow/react/dist/style.css';
 import { WorkflowIcon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useTheme } from '@/components/shared/ThemeProvider';
 import { Card, CardContent } from '@/components/ui/card';
@@ -46,6 +47,7 @@ function getLayoutedNodes(nodes: TaskFlowNode[], edges: Edge[]): TaskFlowNode[] 
 }
 
 export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
+  const navigate = useNavigate();
   const { resolvedTheme } = useTheme();
   const [now, setNow] = React.useState(() => Date.now());
   React.useEffect(() => {
@@ -114,6 +116,7 @@ export function PlanGraph({ aggregate }: { aggregate: PlanAggregate }) {
           fitViewOptions={{ padding: 0.2 }}
           minZoom={0.25}
           nodesDraggable={false}
+          onNodeClick={(_, node) => navigate(`/plans/${aggregate.plan.id}/tasks/${node.id}`)}
         >
           <Background color="var(--border)" gap={24} size={1} />
           <Controls showInteractive={false} />

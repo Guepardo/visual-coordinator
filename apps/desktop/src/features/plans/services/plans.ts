@@ -1,5 +1,7 @@
 import {
   planAggregateSchema,
+  taskDetailSchema,
+  type TaskDetail,
   plansResponseSchema,
   type PlanAggregate,
   type Plan,
@@ -20,4 +22,10 @@ export async function listPlans(): Promise<PlansOverview> {
 }
 export async function getPlan(id: string): Promise<PlanAggregate> {
   return planAggregateSchema.parse(await request(`/api/plans/${encodeURIComponent(id)}`));
+}
+
+export async function getTaskDetail(planId: string, taskId: string): Promise<TaskDetail> {
+  return taskDetailSchema.parse(
+    await request(`/api/plans/${encodeURIComponent(planId)}/tasks/${encodeURIComponent(taskId)}`),
+  );
 }

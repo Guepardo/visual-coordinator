@@ -11,13 +11,15 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
-import { usePlanQuery } from '@/features/plans';
+import { usePlanQuery, useTaskQuery } from '@/features/plans';
 import { AppSidebar } from './AppSidebar';
 
 function AppBreadcrumb() {
   const { planId } = useParams<{ planId: string }>();
+  const { taskId } = useParams<{ taskId: string }>();
   const isPlansIndex = Boolean(useMatch('/plans'));
   const planQuery = usePlanQuery(planId);
+  const taskQuery = useTaskQuery(planId, taskId);
 
   return (
     <Breadcrumb>
@@ -39,10 +41,26 @@ function AppBreadcrumb() {
             <BreadcrumbItem>
               {planQuery.isPending ? (
                 <Skeleton className="h-4 w-32" />
+              ) : taskId ? (
+                <BreadcrumbLink asChild>
+                  <Link to={`/plans/${planId}`}>{planQuery.data?.plan.title ?? planId}</Link>
+                </BreadcrumbLink>
               ) : (
                 <BreadcrumbPage>{planQuery.data?.plan.title ?? planId}</BreadcrumbPage>
               )}
             </BreadcrumbItem>
+            {taskId ? (
+              <>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  {taskQuery.isPending ? (
+                    <Skeleton className="h-4 w-40" />
+                  ) : (
+                    <BreadcrumbPage>{taskQuery.data?.task.title ?? taskId}</BreadcrumbPage>
+                  )}
+                </BreadcrumbItem>
+              </>
+            ) : null}
           </>
         ) : (
           <BreadcrumbItem>

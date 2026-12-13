@@ -152,6 +152,113 @@ func (r *Repository) GetPlan(ctx context.Context, planID string) (planapp.Aggreg
 	return result, eventRows.Err()
 }
 
+func (r *Repository) GetTaskDetail(ctx context.Context, planID, taskID string) (planapp.TaskDetail, error) {
+	result := planapp.TaskDetail{
+		Dependencies: make([]planapp.TaskSummary, 0),
+		Dependents:   make([]planapp.TaskSummary, 0),
+		Logs:         make([]planapp.TaskLog, 0),
+		Events:       make([]planapp.TaskEvent, 0),
+	}
+	var planTitle string
+	if err := r.store.db.QueryRowContext(ctx, `
+		SELECT tasks.id, tasks.plan_id, tasks.title, tasks.spec, tasks.result, tasks.assigned_to,
+		       tasks.status, tasks.position, tasks.created_at, tasks.updated_at, tasks.completed_at,
+		       plans.id, plans.title
+		FROM tasks JOIN plans ON plans.id = tasks.plan_id
+		WHERE tasks.id = ? AND tasks.plan_id = ?`, taskID, planID).Scan(
+		&result.Task.ID, &result.Task.PlanID, &result.Task.Title, &result.Task.Spec,
+		&result.Task.Result, &result.Task.AssignedTo, &result.Task.Status, &result.Task.Position,
+		&result.Task.CreatedAt, &result.Task.UpdatedAt, &result.Task.CompletedAt,
+		&result.Plan.ID, &planTitle,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return result, planapp.ErrNotFound
+		}
+		return result, err
+	}
+	result.Plan.Title = planTitle
+
+	readSummaries := func(query string) ([]planapp.TaskSummary, error) {
+		rows, err := r.store.db.QueryContext(ctx, query, taskID)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		items := make([]planapp.TaskSummary, 0)
+		for rows.Next() {
+			var item planapp.TaskSummary
+			if err := rows.Scan(&item.ID, &item.Title, &item.Status, &item.AssignedTo); err != nil {
+				return nil, err
+			}
+			items = append(items, item)
+		}
+		return items, rows.Err()
+	}
+	var err error
+	if result.Dependencies, err = readSummaries(`
+		SELECT dependency.id, dependency.title, dependency.status, dependency.assigned_to
+		FROM task_dependencies
+		JOIN tasks dependency ON dependency.id = task_dependencies.depends_on_task_id
+		WHERE task_dependencies.task_id = ?
+		ORDER BY dependency.position, dependency.created_at, dependency.id`); err != nil {
+		return result, err
+	}
+	if result.Dependents, err = readSummaries(`
+		SELECT dependent.id, dependent.title, dependent.status, dependent.assigned_to
+		FROM task_dependencies
+		JOIN tasks dependent ON dependent.id = task_dependencies.task_id
+		WHERE task_dependencies.depends_on_task_id = ?
+		ORDER BY dependent.position, dependent.created_at, dependent.id`); err != nil {
+		return result, err
+	}
+
+	logRows, err := r.store.db.QueryContext(ctx, `
+		SELECT id, task_id, level, message, agent_id, metadata, created_at
+		FROM task_logs WHERE task_id = ? ORDER BY created_at, id`, taskID)
+	if err != nil {
+		return result, err
+	}
+	for logRows.Next() {
+		var item planapp.TaskLog
+		var metadata string
+		if err := logRows.Scan(&item.ID, &item.TaskID, &item.Level, &item.Message, &item.AgentID, &metadata, &item.CreatedAt); err != nil {
+			logRows.Close()
+			return result, err
+		}
+		if err := json.Unmarshal([]byte(metadata), &item.Metadata); err != nil {
+			logRows.Close()
+			return result, fmt.Errorf("decode task log metadata: %w", err)
+		}
+		result.Logs = append(result.Logs, item)
+	}
+	if err := logRows.Err(); err != nil {
+		logRows.Close()
+		return result, err
+	}
+	logRows.Close()
+
+	eventRows, err := r.store.db.QueryContext(ctx, `
+		SELECT id, task_id, type, payload, created_at
+		FROM task_events WHERE task_id = ? ORDER BY created_at, id`, taskID)
+	if err != nil {
+		return result, err
+	}
+	for eventRows.Next() {
+		var item planapp.TaskEvent
+		var payload string
+		if err := eventRows.Scan(&item.ID, &item.TaskID, &item.Type, &payload, &item.CreatedAt); err != nil {
+			eventRows.Close()
+			return result, err
+		}
+		if err := json.Unmarshal([]byte(payload), &item.Payload); err != nil {
+			eventRows.Close()
+			return result, fmt.Errorf("decode task event payload: %w", err)
+		}
+		result.Events = append(result.Events, item)
+	}
+	return result, eventRows.Err()
+}
+
 func (r *Repository) CreatePlan(ctx context.Context, title, description, actor string) (planapp.Plan, error) {
 	item, err := r.store.CreatePlan(ctx, title, description)
 	if err != nil {
@@ -226,6 +333,9 @@ func (r *Repository) SetTaskResult(ctx context.Context, taskID, result, agent, a
 func (r *Repository) AddTaskLog(ctx context.Context, taskID, level, message, agent string, metadata map[string]any) error {
 	if err := r.verifyAgent(ctx, taskID, agent); err != nil {
 		return err
+	}
+	if metadata == nil {
+		metadata = map[string]any{}
 	}
 	encoded, err := json.Marshal(metadata)
 	if err != nil {

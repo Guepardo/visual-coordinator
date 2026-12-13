@@ -61,6 +61,31 @@ type Event struct {
 	CreatedAt time.Time      `json:"created_at"`
 }
 
+type TaskLog struct {
+	ID        string         `json:"id"`
+	TaskID    string         `json:"task_id"`
+	Level     string         `json:"level"`
+	Message   string         `json:"message"`
+	AgentID   string         `json:"agent_id"`
+	Metadata  map[string]any `json:"metadata"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+type TaskEvent struct {
+	ID        string         `json:"id"`
+	TaskID    string         `json:"task_id"`
+	Type      string         `json:"type"`
+	Payload   map[string]any `json:"payload"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+type TaskSummary struct {
+	ID         string            `json:"id"`
+	Title      string            `json:"title"`
+	Status     domaintask.Status `json:"status"`
+	AssignedTo string            `json:"assigned_to"`
+}
+
 type Aggregate struct {
 	Plan         Plan         `json:"plan"`
 	Tasks        []Task       `json:"tasks"`
@@ -68,10 +93,25 @@ type Aggregate struct {
 	Events       []Event      `json:"events"`
 }
 
+type TaskDetail struct {
+	Task         Task          `json:"task"`
+	Plan         PlanSummary   `json:"plan"`
+	Dependencies []TaskSummary `json:"dependencies"`
+	Dependents   []TaskSummary `json:"dependents"`
+	Logs         []TaskLog     `json:"logs"`
+	Events       []TaskEvent   `json:"events"`
+}
+
+type PlanSummary struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
 type Repository interface {
 	ListPlans(context.Context) ([]Plan, error)
 	ListRunningTasks(context.Context, int) ([]RunningTaskSummary, error)
 	GetPlan(context.Context, string) (Aggregate, error)
+	GetTaskDetail(context.Context, string, string) (TaskDetail, error)
 	CreatePlan(context.Context, string, string, string) (Plan, error)
 	CreateTask(context.Context, string, string, string, int, string) (Task, error)
 	AddDependency(context.Context, string, string, string) (Dependency, error)
@@ -97,6 +137,10 @@ func (s *Service) ListRunningTasks(ctx context.Context, limit int) ([]RunningTas
 
 func (s *Service) GetPlan(ctx context.Context, id string) (Aggregate, error) {
 	return s.repository.GetPlan(ctx, id)
+}
+
+func (s *Service) GetTaskDetail(ctx context.Context, planID, taskID string) (TaskDetail, error) {
+	return s.repository.GetTaskDetail(ctx, planID, taskID)
 }
 
 func (s *Service) CreatePlan(ctx context.Context, title, description, actor string) (Plan, error) {

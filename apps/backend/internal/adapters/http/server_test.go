@@ -40,6 +40,43 @@ func TestCLIAndFrontendPlanFlow(t *testing.T) {
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("expected task creation, got %d", recorder.Code)
 	}
+	var task map[string]any
+	if err := json.NewDecoder(recorder.Body).Decode(&task); err != nil {
+		t.Fatal(err)
+	}
+	taskID, ok := task["id"].(string)
+	if !ok {
+		t.Fatal("missing task id")
+	}
+	request = httptest.NewRequest(http.MethodPost, "/api/cli/tasks/"+taskID+"/assign", bytes.NewBufferString(`{"agent_id":"agent-1"}`))
+	request.Header.Set("X-Agent-Id", "agent-1")
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected task assignment, got %d", recorder.Code)
+	}
+	request = httptest.NewRequest(http.MethodPost, "/api/cli/tasks/"+taskID+"/logs", bytes.NewBufferString(`{"level":"info","message":"Executando"}`))
+	request.Header.Set("X-Agent-Id", "agent-1")
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("expected task log creation, got %d", recorder.Code)
+	}
+	request = httptest.NewRequest(http.MethodGet, "/api/plans/"+planID+"/tasks/"+taskID, nil)
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected task detail, got %d", recorder.Code)
+	}
+	var detail struct {
+		Logs []any `json:"logs"`
+	}
+	if err := json.NewDecoder(recorder.Body).Decode(&detail); err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Logs) != 1 {
+		t.Fatalf("expected one task log, got %+v", detail)
+	}
 	request = httptest.NewRequest(http.MethodGet, "/api/plans/"+planID, nil)
 	recorder = httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)

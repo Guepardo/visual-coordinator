@@ -45,6 +45,28 @@ export const eventSchema = z.object({
   payload: z.record(z.string(), z.unknown()),
   created_at: z.string(),
 });
+export const taskLogSchema = z.object({
+  id: z.string(),
+  task_id: z.string(),
+  level: z.string(),
+  message: z.string(),
+  agent_id: z.string(),
+  metadata: z.record(z.string(), z.unknown()),
+  created_at: z.string(),
+});
+export const taskSummarySchema = taskSchema.pick({
+  id: true,
+  title: true,
+  status: true,
+  assigned_to: true,
+});
+export const taskEventSchema = eventSchema.pick({
+  id: true,
+  task_id: true,
+  type: true,
+  payload: true,
+  created_at: true,
+});
 export const runningTaskSummarySchema = z.object({
   id: z.string(),
   plan_id: z.string(),
@@ -65,7 +87,19 @@ export const planAggregateSchema = z.object({
   dependencies: z.array(dependencySchema),
   events: z.array(eventSchema),
 });
+export const taskDetailSchema = z.object({
+  task: taskSchema,
+  plan: planSchema.pick({ id: true, title: true }),
+  dependencies: z.array(taskSummarySchema),
+  dependents: z.array(taskSummarySchema),
+  logs: z.array(taskLogSchema),
+  events: z.array(taskEventSchema),
+});
 export type Plan = z.infer<typeof planSchema>;
 export type Task = z.infer<typeof taskSchema>;
 export type PlanAggregate = z.infer<typeof planAggregateSchema>;
 export type RunningTaskSummary = z.infer<typeof runningTaskSummarySchema>;
+export type TaskLog = z.infer<typeof taskLogSchema>;
+export type TaskSummary = z.infer<typeof taskSummarySchema>;
+export type TaskEvent = z.infer<typeof taskEventSchema>;
+export type TaskDetail = z.infer<typeof taskDetailSchema>;

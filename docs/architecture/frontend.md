@@ -34,6 +34,7 @@ As rotas ficam declaradas em `apps/desktop/src/app/router.tsx` usando `react-rou
 - `/`: redireciona para `/plans`.
 - `/plans`: visão geral dos planos (`PlansOverviewPage`).
 - `/plans/:planId`: detalhe de um plano com cabeçalho, grafo React Flow de tarefas/dependências e histórico de eventos (`PlanDetailPage`).
+- `/plans/:planId/tasks/:taskId`: detalhe de uma tarefa com descrição, resultado, relacionamentos e thread de logs (`TaskDetailPage`).
 - `*`: fallback para rotas inexistentes (`NotFoundPage`).
 
 ## Estados obrigatórios para componentes de rede
