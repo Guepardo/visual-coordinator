@@ -40,6 +40,9 @@ func (g *Gateway) TransitionPlan(ctx context.Context, agentID, planID string, in
 func (g *Gateway) CreateTask(ctx context.Context, agentID, planID string, in coordinator.Task) ([]byte, error) {
 	return g.do(ctx, http.MethodPost, "/api/cli/plans/"+url.PathEscape(planID)+"/tasks", agentID, map[string]any{"title": in.Title, "spec": in.Spec, "position": in.Position})
 }
+func (g *Gateway) GetTask(ctx context.Context, agentID, taskID string) ([]byte, error) {
+	return g.do(ctx, http.MethodGet, "/api/cli/tasks/"+url.PathEscape(taskID), agentID, nil)
+}
 func (g *Gateway) AddDependency(ctx context.Context, agentID, taskID string, in coordinator.Dependency) ([]byte, error) {
 	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+url.PathEscape(taskID)+"/dependencies", agentID, map[string]string{"depends_on_task_id": in.DependsOnTaskID})
 }

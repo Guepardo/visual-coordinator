@@ -32,6 +32,10 @@ func (f *fakeGateway) GetPlan(_ context.Context, agentID, planID string) ([]byte
 	f.calls = append(f.calls, "GetPlan:"+agentID+":"+planID)
 	return f.resp, f.err
 }
+func (f *fakeGateway) GetTask(_ context.Context, agentID, taskID string) ([]byte, error) {
+	f.calls = append(f.calls, "GetTask:"+agentID+":"+taskID)
+	return f.resp, f.err
+}
 func (f *fakeGateway) TransitionPlan(_ context.Context, agentID, planID string, in Transition) ([]byte, error) {
 	f.calls = append(f.calls, "TransitionPlan:"+agentID+":"+planID)
 	f.tr = in
@@ -126,6 +130,26 @@ func TestRemoveDependencyPassesIDs(t *testing.T) {
 	}
 	if len(g.calls) != 1 || g.calls[0] != "RemoveDependency:a1:t2:t1" {
 		t.Fatalf("calls=%v", g.calls)
+	}
+}
+
+func TestGetTaskRequiresID(t *testing.T) {
+	svc := New(&fakeGateway{})
+	_, err := svc.GetTask(context.Background(), "a1", "")
+	if err == nil || err.Error() != "task id is required" {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestGetTaskDelegates(t *testing.T) {
+	g := &fakeGateway{resp: []byte(`{"task":{"id":"t1"}}`)}
+	svc := New(g)
+	out, err := svc.GetTask(context.Background(), "worker-1", "t1")
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if string(out) != `{"task":{"id":"t1"}}` || len(g.calls) != 1 || g.calls[0] != "GetTask:worker-1:t1" {
+		t.Fatalf("out=%s calls=%v", out, g.calls)
 	}
 }
 

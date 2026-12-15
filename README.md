@@ -135,7 +135,7 @@ Used to define the plan structure, dependencies, and high-level lifecycle:
 
 Used by an execution agent to claim work, report progress, and publish results:
 
-- `vc plan show <plan-id>` — read plan/task context before or during execution.
+- `vc task show <task-id>` — read task details (spec, status, assignment, logs, events) before or during execution.
 - `vc task assign <task-id> [--agent <id>]` — assign the task to an agent (uses `--agent-id` when omitted).
 - `vc task transition <task-id> --to <status> [--agent <id>]` — update task execution status (for example, moving it through the execution lifecycle).
 - `vc task result <task-id> --value <text> [--agent <id>]` — publish the task result/output.
@@ -153,6 +153,7 @@ vc plan transition <plan-id> --to <status>
 
 # Worker: execute an assigned task
 export VISUAL_COORDINATOR_AGENT_ID=worker-1
+vc task show <task-id>
 vc task assign <task-id>
 vc task transition <task-id> --to <status>
 vc task log <task-id> --message "Build started" --level info

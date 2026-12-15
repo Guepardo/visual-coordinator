@@ -26,6 +26,15 @@ func (a *App) taskCommand() *cli.Command {
 				},
 			},
 			{
+				Name: "show", Usage: "show task details",
+				Arguments: []cli.Argument{&cli.StringArg{Name: "task-id", Required: true}},
+				Action: func(ctx context.Context, cmd *cli.Command) error {
+					return a.execute(ctx, cmd, func(ctx context.Context, agent string) ([]byte, error) {
+						return a.coordinator(cmd).GetTask(ctx, agent, cmd.StringArg("task-id"))
+					})
+				},
+			},
+			{
 				Name: "dependency", Usage: "manage task dependencies",
 				Commands: []*cli.Command{
 					a.dependencyCommand("add"),

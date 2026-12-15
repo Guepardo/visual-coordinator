@@ -177,6 +177,38 @@ func (r *Repository) GetTaskDetail(ctx context.Context, planID, taskID string) (
 		return result, err
 	}
 	result.Plan.Title = planTitle
+	return r.loadTaskDetail(ctx, taskID, result)
+}
+
+func (r *Repository) GetTask(ctx context.Context, taskID string) (planapp.TaskDetail, error) {
+	result := planapp.TaskDetail{
+		Dependencies: make([]planapp.TaskSummary, 0),
+		Dependents:   make([]planapp.TaskSummary, 0),
+		Logs:         make([]planapp.TaskLog, 0),
+		Events:       make([]planapp.TaskEvent, 0),
+	}
+	var planTitle string
+	if err := r.store.db.QueryRowContext(ctx, `
+		SELECT tasks.id, tasks.plan_id, tasks.title, tasks.spec, tasks.result, tasks.assigned_to,
+		       tasks.status, tasks.position, tasks.created_at, tasks.updated_at, tasks.completed_at,
+		       plans.id, plans.title
+		FROM tasks JOIN plans ON plans.id = tasks.plan_id
+		WHERE tasks.id = ?`, taskID).Scan(
+		&result.Task.ID, &result.Task.PlanID, &result.Task.Title, &result.Task.Spec,
+		&result.Task.Result, &result.Task.AssignedTo, &result.Task.Status, &result.Task.Position,
+		&result.Task.CreatedAt, &result.Task.UpdatedAt, &result.Task.CompletedAt,
+		&result.Plan.ID, &planTitle,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return result, planapp.ErrNotFound
+		}
+		return result, err
+	}
+	result.Plan.Title = planTitle
+	return r.loadTaskDetail(ctx, taskID, result)
+}
+
+func (r *Repository) loadTaskDetail(ctx context.Context, taskID string, result planapp.TaskDetail) (planapp.TaskDetail, error) {
 
 	readSummaries := func(query string) ([]planapp.TaskSummary, error) {
 		rows, err := r.store.db.QueryContext(ctx, query, taskID)

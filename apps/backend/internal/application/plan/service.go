@@ -112,6 +112,7 @@ type Repository interface {
 	ListRunningTasks(context.Context, int) ([]RunningTaskSummary, error)
 	GetPlan(context.Context, string) (Aggregate, error)
 	GetTaskDetail(context.Context, string, string) (TaskDetail, error)
+	GetTask(context.Context, string) (TaskDetail, error)
 	CreatePlan(context.Context, string, string, string) (Plan, error)
 	CreateTask(context.Context, string, string, string, int, string) (Task, error)
 	AddDependency(context.Context, string, string, string) (Dependency, error)
@@ -141,6 +142,13 @@ func (s *Service) GetPlan(ctx context.Context, id string) (Aggregate, error) {
 
 func (s *Service) GetTaskDetail(ctx context.Context, planID, taskID string) (TaskDetail, error) {
 	return s.repository.GetTaskDetail(ctx, planID, taskID)
+}
+
+func (s *Service) GetTask(ctx context.Context, taskID string) (TaskDetail, error) {
+	if taskID == "" {
+		return TaskDetail{}, errors.New("task id is required")
+	}
+	return s.repository.GetTask(ctx, taskID)
 }
 
 func (s *Service) CreatePlan(ctx context.Context, title, description, actor string) (Plan, error) {
