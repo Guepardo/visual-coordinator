@@ -169,6 +169,21 @@ This repository includes support skills in [`skills/`](skills/) for agent workfl
 - [`vc-orchestrator`](skills/vc-orchestrator/SKILL.md): materializes the plan in Visual Coordinator using `vc` (`plan`/`task`/dependency commands), confirms state after mutations, and hands real task IDs to workers.
 - [`vc-worker`](skills/vc-worker/SKILL.md): executes an assigned task using task-centric commands only (`vc task show`, `assign`, `transition`, `log`, `result`) and reports progress/blockers with CLI evidence.
 
+### Install with `npx skills`
+
+```sh
+# List skills available in this repository
+npx skills add Guepardo/visual-coordinator --list
+
+# Install all VC support skills
+npx skills add Guepardo/visual-coordinator --skill vc-distributed-planner --skill vc-orchestrator --skill vc-worker
+
+# Install only one skill
+npx skills add Guepardo/visual-coordinator --skill vc-worker
+```
+
+Use `-g` for a global (user-level) install, `-a <agent>` to target a specific agent, and `-y` to skip prompts.
+
 Recommended flow:
 
 1. Load `vc-distributed-planner` to produce the dependency matrix and worker assignment plan.
