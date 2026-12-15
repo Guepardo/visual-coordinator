@@ -22,18 +22,9 @@ func main() {
 
 func run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer, httpClient *http.Client) error {
 	defaults := cliadapter.DefaultConfig(getenv("VISUAL_COORDINATOR_URL"), getenv("VISUAL_COORDINATOR_AGENT_ID"))
-	cfg, remaining, err := cliadapter.ParseGlobal(args, defaults)
-	if err != nil {
-		return err
-	}
-
-	gateway := httpapi.New(cfg.Server, httpClient)
-	service := coordinator.New(gateway)
-	runner := cliadapter.New(service)
-
-	payload, err := runner.Run(ctx, cfg.AgentID, remaining)
-	if err != nil {
-		return err
-	}
-	return output.New(cfg.Output, stdout).Print(payload)
+	return cliadapter.New(func(server string) *coordinator.Service {
+		return coordinator.New(httpapi.New(server, httpClient))
+	}, func(mode string) cliadapter.Printer {
+		return output.New(mode, stdout)
+	}).Command(defaults).Run(ctx, append([]string{"vc"}, args...))
 }
