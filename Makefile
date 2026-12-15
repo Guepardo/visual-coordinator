@@ -32,5 +32,20 @@ test:
 build:
 	bun run build
 
+# check: validates the monorepo by module and prints which module is being checked.
 check:
-	bun run check
+	@echo "==> [backend] checking module apps/backend (Go): lint, typecheck, test"
+	bun run --cwd apps/backend lint
+	bun run --cwd apps/backend typecheck
+	bun run --cwd apps/backend test
+	@echo "==> [cli] checking module apps/cli (Go): lint, typecheck, test"
+	bun run --cwd apps/cli lint
+	bun run --cwd apps/cli typecheck
+	bun run --cwd apps/cli test
+	@echo "==> [desktop] checking module apps/desktop (React/TS): lint, typecheck"
+	bun run --cwd apps/desktop lint
+	bun run --cwd apps/desktop typecheck
+	@echo "==> [contracts] checking module packages/contracts (Zod/TS): test"
+	bun run --cwd packages/contracts test
+	@echo "==> [repo] checking formatting (Prettier)"
+	bun run format:check
