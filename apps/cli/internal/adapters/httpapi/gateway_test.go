@@ -74,3 +74,21 @@ func TestGatewayReturnsHTTPError(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestGatewayEscapesPathIDs(t *testing.T) {
+	var requestURI string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestURI = r.RequestURI
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"id":"p1"}`))
+	}))
+	defer srv.Close()
+
+	g := New(srv.URL, srv.Client())
+	if _, err := g.GetPlan(context.Background(), "agent-1", "plan/with-slash"); err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if !strings.Contains(requestURI, "/api/plans/plan%2Fwith-slash") {
+		t.Fatalf("request URI = %q", requestURI)
+	}
+}

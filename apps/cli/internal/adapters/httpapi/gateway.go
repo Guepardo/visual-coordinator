@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/visual-coordinator/cli/internal/application/coordinator"
@@ -31,32 +32,32 @@ func (g *Gateway) ListPlans(ctx context.Context, agentID string) ([]byte, error)
 	return g.do(ctx, http.MethodGet, "/api/plans", agentID, nil)
 }
 func (g *Gateway) GetPlan(ctx context.Context, agentID, planID string) ([]byte, error) {
-	return g.do(ctx, http.MethodGet, "/api/plans/"+planID, agentID, nil)
+	return g.do(ctx, http.MethodGet, "/api/plans/"+url.PathEscape(planID), agentID, nil)
 }
 func (g *Gateway) TransitionPlan(ctx context.Context, agentID, planID string, in coordinator.Transition) ([]byte, error) {
-	return g.do(ctx, http.MethodPost, "/api/cli/plans/"+planID+"/transition", agentID, map[string]string{"to": in.To})
+	return g.do(ctx, http.MethodPost, "/api/cli/plans/"+url.PathEscape(planID)+"/transition", agentID, map[string]string{"to": in.To})
 }
 func (g *Gateway) CreateTask(ctx context.Context, agentID, planID string, in coordinator.Task) ([]byte, error) {
-	return g.do(ctx, http.MethodPost, "/api/cli/plans/"+planID+"/tasks", agentID, map[string]any{"title": in.Title, "spec": in.Spec, "position": in.Position})
+	return g.do(ctx, http.MethodPost, "/api/cli/plans/"+url.PathEscape(planID)+"/tasks", agentID, map[string]any{"title": in.Title, "spec": in.Spec, "position": in.Position})
 }
 func (g *Gateway) AddDependency(ctx context.Context, agentID, taskID string, in coordinator.Dependency) ([]byte, error) {
-	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+taskID+"/dependencies", agentID, map[string]string{"depends_on_task_id": in.DependsOnTaskID})
+	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+url.PathEscape(taskID)+"/dependencies", agentID, map[string]string{"depends_on_task_id": in.DependsOnTaskID})
 }
 func (g *Gateway) RemoveDependency(ctx context.Context, agentID, taskID, dependsOnTaskID string) error {
-	_, err := g.do(ctx, http.MethodDelete, "/api/cli/tasks/"+taskID+"/dependencies/"+dependsOnTaskID, agentID, nil)
+	_, err := g.do(ctx, http.MethodDelete, "/api/cli/tasks/"+url.PathEscape(taskID)+"/dependencies/"+url.PathEscape(dependsOnTaskID), agentID, nil)
 	return err
 }
 func (g *Gateway) AssignTask(ctx context.Context, agentID, taskID string, in coordinator.Assignment) ([]byte, error) {
-	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+taskID+"/assign", agentID, map[string]string{"agent_id": in.AgentID})
+	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+url.PathEscape(taskID)+"/assign", agentID, map[string]string{"agent_id": in.AgentID})
 }
 func (g *Gateway) TransitionTask(ctx context.Context, agentID, taskID string, in coordinator.Transition) ([]byte, error) {
-	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+taskID+"/transition", agentID, map[string]string{"to": in.To})
+	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+url.PathEscape(taskID)+"/transition", agentID, map[string]string{"to": in.To})
 }
 func (g *Gateway) SetTaskResult(ctx context.Context, agentID, taskID string, in coordinator.Result) ([]byte, error) {
-	return g.do(ctx, http.MethodPut, "/api/cli/tasks/"+taskID+"/result", agentID, map[string]string{"result": in.Value})
+	return g.do(ctx, http.MethodPut, "/api/cli/tasks/"+url.PathEscape(taskID)+"/result", agentID, map[string]string{"result": in.Value})
 }
 func (g *Gateway) AddTaskLog(ctx context.Context, agentID, taskID string, in coordinator.Log) ([]byte, error) {
-	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+taskID+"/logs", agentID, map[string]any{"level": in.Level, "message": in.Message, "metadata": in.Metadata})
+	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+url.PathEscape(taskID)+"/logs", agentID, map[string]any{"level": in.Level, "message": in.Message, "metadata": in.Metadata})
 }
 
 func (g *Gateway) do(ctx context.Context, method, path, agentID string, body any) ([]byte, error) {

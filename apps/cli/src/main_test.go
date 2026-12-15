@@ -57,14 +57,14 @@ func TestRunTaskLogUsesAgentAndHumanOutput(t *testing.T) {
 	defer srv.Close()
 
 	var out bytes.Buffer
-	err := run(context.Background(), []string{"--server", srv.URL, "--agent-id", "worker-1", "task", "log", "task-1", "--message", "started", "--level", "info"}, func(string) string { return "" }, &out, srv.Client())
+	err := run(context.Background(), []string{"--server", srv.URL, "--agent-id", "worker-1", "task", "log", "task-1", "--message", "started", "--level", "info", "--agent", "worker-override"}, func(string) string { return "" }, &out, srv.Client())
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if gotPath != "/api/cli/tasks/task-1/logs" {
 		t.Fatalf("path = %s", gotPath)
 	}
-	if gotAgent != "worker-1" {
+	if gotAgent != "worker-override" {
 		t.Fatalf("agent = %q", gotAgent)
 	}
 	if !strings.Contains(gotBody, `"message":"started"`) || !strings.Contains(gotBody, `"level":"info"`) {
