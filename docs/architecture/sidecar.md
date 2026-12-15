@@ -7,3 +7,5 @@ O nome sem o triple (`binaries/backend`) é declarado em `tauri.conf.json`; o Ta
 No `setup` do Tauri, `tauri-plugin-shell` inicia o sidecar com `--port 4317`. O identificador do processo fica em estado gerenciado. No evento `ExitRequested`, o processo é terminado antes do aplicativo sair. O backend não conhece nem importa Tauri.
 
 O endpoint `GET /health` responde `{ "status": "ok" }`. O frontend consulta esse endpoint ao abrir e a cada três segundos, mostrando conectado, verificando ou desconectado.
+
+O CLI (`apps/cli`) é um processo separado (não sidecar do Tauri). Ele apenas consome a API HTTP local do backend e pode ser usado durante o desenvolvimento com `bun run --cwd apps/cli build` / execução do binário `vc`.
