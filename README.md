@@ -1,42 +1,42 @@
 # Visual Coordinator
 
-Visual Coordinator é um aplicativo desktop para coordenar e acompanhar **planos de execução** compostos por tarefas com dependências (DAG). O objetivo é dar visibilidade visual ao progresso de trabalhos executados por pessoas, agentes ou automações, mantendo um modelo único de plano, tarefas, dependências, eventos e logs.
+Visual Coordinator is a desktop application for coordinating and tracking **execution plans** made of tasks with dependencies (a DAG). Its goal is to provide visual visibility into work executed by people, agents, or automations, while keeping a single model for plans, tasks, dependencies, events, and logs.
 
-## Objetivo
+## Goal
 
-- Representar planos como grafos de tarefas com dependências.
-- Permitir que agentes/automações criem e atualizem planos e tarefas por uma API/CLI estável.
-- Exibir no desktop o estado atual, o histórico de eventos e os logs operacionais de cada tarefa.
-- Manter as regras de negócio (transições, dependências e consistência) no backend, fora da interface.
+- Represent plans as task graphs with dependencies.
+- Let agents/automations create and update plans and tasks through a stable API/CLI.
+- Show current state, event history, and operational logs for each task in the desktop app.
+- Keep business rules (state transitions, dependencies, and consistency) in the backend, outside the UI.
 
-## Arquitetura (alto nível)
+## Architecture (high level)
 
-O projeto é um monorepo com três partes principais:
+This project is a monorepo with three main parts:
 
-- **`apps/desktop`**: aplicação desktop em **Tauri v2** com frontend **React + TypeScript** (Vite, Tailwind CSS v4, shadcn/ui, TanStack Query, React Flow). Renderiza a interface e consome o backend por HTTP.
-- **`apps/backend`**: servidor **HTTP em Go** (processo independente) responsável pelas regras de negócio, persistência em **SQLite** e exposição da API REST.
-- **`apps/cli`**: cliente **CLI em Go** que chama a API HTTP para uso por agentes e automações (sem regras de negócio locais).
-- **`packages/contracts`**: schemas/tipos compartilhados (Zod) para validar contratos consumidos pelo frontend.
+- **`apps/desktop`**: a **Tauri v2** desktop application with a **React + TypeScript** frontend (Vite, Tailwind CSS v4, shadcn/ui, TanStack Query, React Flow). It renders the UI and consumes the backend over HTTP.
+- **`apps/backend`**: an independent **Go HTTP** server responsible for business rules, **SQLite** persistence, and the REST API.
+- **`apps/cli`**: a **Go CLI** client that calls the HTTP API for agents and automations (no local business rules).
+- **`packages/contracts`**: shared schemas/types (Zod) used to validate contracts consumed by the frontend.
 
-O frontend **não** acessa banco de dados e **não** chama Rust diretamente para dados de negócio. O Tauri atua como shell desktop e gerencia o ciclo de vida do backend como sidecar.
+The frontend does **not** access the database and does **not** call Rust directly for business data. Tauri acts as the desktop shell and manages the backend sidecar lifecycle.
 
-## Diagrama de componentes
+## Component diagram
 
 ```mermaid
 flowchart TB
-  U[Usuário] -->|interage| D
-  AG[Agente / Automação] -->|executa comandos| CLI[CLI Go\napps/cli]
+  U[User] -->|interacts| D
+  AG[Agent / Automation] -->|runs commands| CLI[Go CLI\napps/cli]
 
-  subgraph D[Aplicativo Desktop - Tauri v2]
-    FE[Frontend React + TypeScript\napps/desktop/src]
-    TAURI[Shell Tauri / Rust\napps/desktop/src-tauri]
+  subgraph D[Desktop App - Tauri v2]
+    FE[React + TypeScript Frontend\napps/desktop/src]
+    TAURI[Tauri / Rust Shell\napps/desktop/src-tauri]
   end
 
-  subgraph B[Backend HTTP - Go\napps/backend]
-    API[API REST\n127.0.0.1:4317]
-    APP[Application\ncasos de uso]
-    DOM[Domain\nplanos, tarefas, regras]
-    REPO[Adapters SQLite\nrepositórios]
+  subgraph B[HTTP Backend - Go\napps/backend]
+    API[REST API\n127.0.0.1:4317]
+    APP[Application\nuse cases]
+    DOM[Domain\nplans, tasks, rules]
+    REPO[SQLite Adapters\nrepositories]
     DB[(SQLite)]
     API --> APP
     APP --> DOM
@@ -46,28 +46,28 @@ flowchart TB
 
   FE -->|GET/POST /api/plans/*\nGET /health| API
   CLI -->|/api/cli/*| API
-  TAURI -.->|inicia / monitora / encerra sidecar| API
-  CONTRACTS[packages/contracts\nschemas Zod] -.->|validação de contrato| FE
+  TAURI -.->|starts / monitors / stops sidecar| API
+  CONTRACTS[packages/contracts\nZod schemas] -.->|contract validation| FE
 ```
 
-## Componentes
+## Components
 
 ### Frontend (Tauri + React)
 
-- **Shell Tauri (`apps/desktop/src-tauri`)**: empacota o app desktop. No modo desktop, compila e inicia o backend como sidecar (`backend-*`) e o encerra ao sair.
-- **Frontend (`apps/desktop/src`)**: interface feature-based.
-  - `app/`: providers, layout (`sidebar-01` do shadcn/ui), sidebar e rotas (`react-router-dom`).
-  - `features/plans/`: páginas, componentes (grafo React Flow), hooks TanStack Query e serviços HTTP do domínio de planos.
-  - `components/ui` e `components/shared`: primitives shadcn/ui e componentes compartilhados (loading/erro/vazio).
+- **Tauri shell (`apps/desktop/src-tauri`)**: packages the desktop app. In desktop mode, it builds and starts the backend as a sidecar (`backend-*`) and stops it on exit.
+- **Frontend (`apps/desktop/src`)**: feature-based UI.
+  - `app/`: providers, layout (`shadcn/ui` `sidebar-01`), sidebar, and routes (`react-router-dom`).
+  - `features/plans/`: pages, components (React Flow graph), TanStack Query hooks, and HTTP services for the plans domain.
+  - `components/ui` and `components/shared`: shadcn/ui primitives and shared components (loading/error/empty states).
 
 ```mermaid
 flowchart LR
   subgraph FE[Frontend apps/desktop/src]
     APP[app/\nproviders + layout + router]
     PAGES[features/plans/pages]
-    COMP[features/plans/components\nReact Flow / UI do domínio]
+    COMP[features/plans/components\nReact Flow / domain UI]
     HOOKS[features/plans/hooks\nTanStack Query]
-    SVC[features/plans/services\nHTTP + validação]
+    SVC[features/plans/services\nHTTP + validation]
     UI[components/ui + shared\nshadcn/ui]
   end
 
@@ -80,24 +80,24 @@ flowchart LR
   SVC -->|fetch| API[(Backend /api)]
 ```
 
-### Backend HTTP (Go)
+### HTTP Backend (Go)
 
-- **`cmd`/`src/main.go`**: composição da aplicação, configuração de porta/banco e lifecycle do servidor HTTP.
-- **`internal/domain`**: entidades e regras centrais (plan/task, transições, invariantes).
-- **`internal/application`**: casos de uso que orquestram o domínio e dependem de interfaces.
-- **`internal/adapters/http`**: handlers/DTOs HTTP; traduz requisições/respostas sem conter regra de negócio.
-- **`internal/adapters/persistence/sqlite`**: implementação dos repositórios e acesso SQLite.
+- **`src/main.go`**: application composition, port/database configuration, and HTTP server lifecycle.
+- **`internal/domain`**: core entities and rules (plan/task, transitions, invariants).
+- **`internal/application`**: use cases that orchestrate the domain and depend on interfaces.
+- **`internal/adapters/http`**: HTTP handlers/DTOs; translates requests/responses without business rules.
+- **`internal/adapters/persistence/sqlite`**: repository implementations and SQLite access.
 
 ```mermaid
 flowchart LR
-  C[Cliente HTTP\nFrontend ou CLI] --> H[Adapters HTTP]
-  subgraph BE[Backend Go]
-    H --> A[Application\ncasos de uso]
-    A --> D[Domain\nregras e invariantes]
-    A --> P[Portas / interfaces]
-    S[Adapter SQLite] -. implementa .-> P
+  C[HTTP Client\nFrontend or CLI] --> H[HTTP Adapters]
+  subgraph BE[Go Backend]
+    H --> A[Application\nuse cases]
+    A --> D[Domain\nrules and invariants]
+    A --> P[Ports / interfaces]
+    S[SQLite Adapter] -. implements .-> P
     S --> DB[(SQLite)]
-    M[main / infraestrutura] --> H
+    M[main / infrastructure] --> H
     M --> A
     M --> S
   end
@@ -105,40 +105,93 @@ flowchart LR
 
 ### CLI
 
-O `apps/cli` expõe comandos para agentes/automações interagirem com o mesmo backend HTTP (`/api/cli/...`). Ele não replica regras de domínio; apenas envia comandos e apresenta respostas.
+`apps/cli` (`vc`) is an HTTP client for agents and automations. It talks to the same backend (`/api/cli/...` and `/api/plans/...`) and does not duplicate domain rules.
 
-## API (visão geral)
+## CLI
 
-- `GET /health` — status do backend.
-- `GET /api/plans` — lista planos (inclui resumo de tarefas em execução).
-- `GET /api/plans/:planId` — detalhe agregado do plano (tarefas, dependências, eventos).
-- `GET /api/plans/:planId/tasks/:taskId` — detalhe da tarefa (relacionamentos, eventos, logs).
-- `/api/cli/...` — comandos para clientes de automação/agentes.
+The CLI binary is `vc` (source: `apps/cli`, build: `bun run --cwd apps/cli build`).
 
-## Desenvolvimento
+### Configuration
 
-Pré-requisitos: Bun, Go e dependências do Tauri para rodar o app desktop.
+Global flags (also available as environment variables):
+
+- `--server <url>` / `VISUAL_COORDINATOR_URL` — backend URL (default: `http://127.0.0.1:4317`).
+- `--agent-id <id>` / `VISUAL_COORDINATOR_AGENT_ID` — agent identity sent as `X-Agent-Id`.
+- `--output human|json` — output format (default: `human`).
+
+### Orchestrator commands
+
+Used to define the plan structure, dependencies, and high-level lifecycle:
+
+- `vc plan create --title <title> [--description <text>]` — create a new plan.
+- `vc task create <plan-id> --title <title> [--spec <text>] [--position <n>]` — add a task to a plan.
+- `vc task dependency add <task-id> --depends-on <task-id>` — declare that a task depends on another task.
+- `vc task dependency remove <task-id> --depends-on <task-id>` — remove a task dependency.
+- `vc plan transition <plan-id> --to <status>` — transition the plan state.
+- `vc plan list` — list plans (includes running task summaries).
+- `vc plan show <plan-id>` — inspect the aggregated plan (tasks, dependencies, events).
+
+### Worker commands
+
+Used by an execution agent to claim work, report progress, and publish results:
+
+- `vc plan show <plan-id>` — read plan/task context before or during execution.
+- `vc task assign <task-id> [--agent <id>]` — assign the task to an agent (uses `--agent-id` when omitted).
+- `vc task transition <task-id> --to <status> [--agent <id>]` — update task execution status (for example, moving it through the execution lifecycle).
+- `vc task result <task-id> --value <text> [--agent <id>]` — publish the task result/output.
+- `vc task log <task-id> --message <text> [--level <level>] [--agent <id>]` — append an operational log entry for the task.
+
+### Examples
 
 ```sh
-# instalar dependências
+# Orchestrator: create a plan and define work
+vc plan create --title "Release v1" --description "Ship the first release"
+vc task create <plan-id> --title "Build backend" --spec "Compile and test the Go backend"
+vc task create <plan-id> --title "Run smoke tests" --spec "Validate the desktop flow"
+vc task dependency add <smoke-task-id> --depends-on <build-task-id>
+vc plan transition <plan-id> --to <status>
+
+# Worker: execute an assigned task
+export VISUAL_COORDINATOR_AGENT_ID=worker-1
+vc task assign <task-id>
+vc task transition <task-id> --to <status>
+vc task log <task-id> --message "Build started" --level info
+vc task result <task-id> --value "Build completed successfully"
+vc task transition <task-id> --to <status>
+```
+
+## API (overview)
+
+- `GET /health` — backend status.
+- `GET /api/plans` — list plans (includes a summary of running tasks).
+- `GET /api/plans/:planId` — aggregated plan detail (tasks, dependencies, events).
+- `GET /api/plans/:planId/tasks/:taskId` — task detail (relationships, events, logs).
+- `/api/cli/...` — command endpoints used by the CLI/agents (plan/task creation, transitions, dependencies, assignment, result, logs).
+
+## Development
+
+Prerequisites: Bun, Go, and Tauri dependencies to run the desktop app.
+
+```sh
+# install dependencies
 make setup
 
-# rodar backend + frontend web (Vite)
+# run backend + web frontend (Vite)
 make dev
 
-# rodar app desktop (Tauri + sidecar)
+# run desktop app (Tauri + sidecar)
 make dev-tauri
 
-# checagens (lint, typecheck, testes, format)
+# checks (lint, typecheck, tests, format)
 make check
 ```
 
-Variáveis úteis (ver `.env.example`): `PORT` (padrão `4317`) e `DATABASE_PATH`.
+Useful environment variables (see `.env.example`): `PORT` (default `4317`) and `DATABASE_PATH`.
 
-## Documentação
+## Documentation
 
-- [`docs/architecture/overview.md`](docs/architecture/overview.md) — visão geral da arquitetura
-- [`docs/architecture/frontend.md`](docs/architecture/frontend.md) — arquitetura do frontend
-- [`docs/architecture/sidecar.md`](docs/architecture/sidecar.md) — integração Tauri/sidecar
-- [`docs/decisions/`](docs/decisions/) — decisões arquiteturais (ADRs)
-- [`AGENTS.md`](AGENTS.md) — diretrizes para agentes/desenvolvedores
+- [`docs/architecture/overview.md`](docs/architecture/overview.md) — architecture overview
+- [`docs/architecture/frontend.md`](docs/architecture/frontend.md) — frontend architecture
+- [`docs/architecture/sidecar.md`](docs/architecture/sidecar.md) — Tauri/sidecar integration
+- [`docs/decisions/`](docs/decisions/) — architectural decisions (ADRs)
+- [`AGENTS.md`](AGENTS.md) — guidelines for agents/developers
