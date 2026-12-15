@@ -121,3 +121,46 @@ func TestListPlansReturnsArraysWhenThereIsNoData(t *testing.T) {
 		t.Fatalf("expected arrays in empty response, got %+v", response)
 	}
 }
+
+func TestGetTaskByIDForWorker(t *testing.T) {
+	store, err := sqlite.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	handler := NewServer(planapp.NewService(sqlite.NewRepository(store))).Handler()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/cli/plans", bytes.NewBufferString(`{"title":"MVP","description":"graph"}`))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	var plan map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&plan); err != nil {
+		t.Fatal(err)
+	}
+	planID := plan["id"].(string)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/cli/plans/"+planID+"/tasks", bytes.NewBufferString(`{"title":"First","spec":"do it"}`))
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	var task map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&task); err != nil {
+		t.Fatal(err)
+	}
+	taskID := task["id"].(string)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/cli/tasks/"+taskID, nil)
+	req.Header.Set("X-Agent-Id", "worker-1")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected task detail, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var detail map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&detail); err != nil {
+		t.Fatal(err)
+	}
+	taskDetail, ok := detail["task"].(map[string]any)
+	if !ok || taskDetail["id"] != taskID || taskDetail["spec"] != "do it" {
+		t.Fatalf("unexpected detail: %+v", detail)
+	}
+}

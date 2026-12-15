@@ -74,3 +74,33 @@ func TestListRunningTasksParsesSQLiteTimestamp(t *testing.T) {
 		t.Fatal("expected started_at to be parsed")
 	}
 }
+
+func TestGetTaskReturnsTaskDetailWithoutPlanID(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	repository := NewRepository(store)
+	workPlan, err := repository.CreatePlan(ctx, "MVP", "demo", "orchestrator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := repository.CreateTask(ctx, workPlan.ID, "Build API", "ship it", 0, "orchestrator")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	detail, err := repository.GetTask(ctx, item.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Task.ID != item.ID || detail.Task.Spec != "ship it" || detail.Plan.ID != workPlan.ID {
+		t.Fatalf("unexpected detail: %+v", detail)
+	}
+	if detail.Dependencies == nil || detail.Dependents == nil || detail.Logs == nil || detail.Events == nil {
+		t.Fatalf("expected initialized slices: %+v", detail)
+	}
+}

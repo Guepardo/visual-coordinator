@@ -47,6 +47,13 @@ func (s *Service) CreateTask(ctx context.Context, agentID, planID, title, spec s
 	return s.gateway.CreateTask(ctx, agentID, planID, Task{Title: title, Spec: spec, Position: position})
 }
 
+func (s *Service) GetTask(ctx context.Context, agentID, taskID string) ([]byte, error) {
+	if taskID == "" {
+		return nil, errors.New("task id is required")
+	}
+	return s.gateway.GetTask(ctx, agentID, taskID)
+}
+
 func (s *Service) AddDependency(ctx context.Context, agentID, taskID, dependsOn string) ([]byte, error) {
 	if taskID == "" || dependsOn == "" {
 		return nil, errors.New("task id and dependency id are required")

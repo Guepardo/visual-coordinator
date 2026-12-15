@@ -92,3 +92,28 @@ func TestGatewayEscapesPathIDs(t *testing.T) {
 		t.Fatalf("request URI = %q", requestURI)
 	}
 }
+
+func TestGatewayGetTask(t *testing.T) {
+	var method, path, agent string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, agent = r.Method, r.URL.Path, r.Header.Get("X-Agent-Id")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"task":{"id":"t1","spec":"do it"}}`))
+	}))
+	defer srv.Close()
+
+	g := New(srv.URL, srv.Client())
+	out, err := g.GetTask(context.Background(), "worker-1", "task/1")
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+	if method != http.MethodGet || path != "/api/cli/tasks/task/1" {
+		t.Fatalf("req=%s %s", method, path)
+	}
+	if agent != "worker-1" {
+		t.Fatalf("agent=%q", agent)
+	}
+	if !strings.Contains(string(out), `"spec":"do it"`) {
+		t.Fatalf("out=%s", string(out))
+	}
+}

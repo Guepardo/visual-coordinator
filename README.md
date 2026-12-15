@@ -135,7 +135,7 @@ Used to define the plan structure, dependencies, and high-level lifecycle:
 
 Used by an execution agent to claim work, report progress, and publish results:
 
-- `vc plan show <plan-id>` — read plan/task context before or during execution.
+- `vc task show <task-id>` — read task details (spec, status, assignment, logs, events) before or during execution.
 - `vc task assign <task-id> [--agent <id>]` — assign the task to an agent (uses `--agent-id` when omitted).
 - `vc task transition <task-id> --to <status> [--agent <id>]` — update task execution status (for example, moving it through the execution lifecycle).
 - `vc task result <task-id> --value <text> [--agent <id>]` — publish the task result/output.
@@ -153,12 +153,42 @@ vc plan transition <plan-id> --to <status>
 
 # Worker: execute an assigned task
 export VISUAL_COORDINATOR_AGENT_ID=worker-1
+vc task show <task-id>
 vc task assign <task-id>
 vc task transition <task-id> --to <status>
 vc task log <task-id> --message "Build started" --level info
 vc task result <task-id> --value "Build completed successfully"
 vc task transition <task-id> --to <status>
 ```
+
+## Agent support skills
+
+This repository includes support skills in [`skills/`](skills/) for agent workflows that use the `vc` CLI:
+
+- [`vc-distributed-planner`](skills/vc-distributed-planner/SKILL.md): turns a goal into a distributed execution plan (task DAG/dependency matrix), defines worker ownership, and prepares an orchestrator handoff with ID capture.
+- [`vc-orchestrator`](skills/vc-orchestrator/SKILL.md): materializes the plan in Visual Coordinator using `vc` (`plan`/`task`/dependency commands), confirms state after mutations, and hands real task IDs to workers.
+- [`vc-worker`](skills/vc-worker/SKILL.md): executes an assigned task using task-centric commands only (`vc task show`, `assign`, `transition`, `log`, `result`) and reports progress/blockers with CLI evidence.
+
+### Install with `npx skills`
+
+```sh
+# List skills available in this repository
+npx skills add Guepardo/visual-coordinator --list
+
+# Install all VC support skills
+npx skills add Guepardo/visual-coordinator --skill vc-distributed-planner --skill vc-orchestrator --skill vc-worker
+
+# Install only one skill
+npx skills add Guepardo/visual-coordinator --skill vc-worker
+```
+
+Use `-g` for a global (user-level) install, `-a <agent>` to target a specific agent, and `-y` to skip prompts.
+
+Recommended flow:
+
+1. Load `vc-distributed-planner` to produce the dependency matrix and worker assignment plan.
+2. Load `vc-orchestrator` to create the plan/tasks/dependencies with `vc`, capture returned IDs, and dispatch assignments.
+3. Load `vc-worker` for each worker with its assigned task ID; the worker reads task context with `vc task show` and reports execution through task commands.
 
 ## API (overview)
 

@@ -155,11 +155,25 @@ func (s *Server) cliPlanCommands(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) cliTaskCommands(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/cli/tasks/"), "/"), "/")
-	if len(parts) < 2 {
+	if len(parts) < 1 || parts[0] == "" {
 		writeErrorStatus(w, http.StatusNotFound, "not_found", "command not found")
 		return
 	}
-	taskID, command := parts[0], parts[1]
+	taskID := parts[0]
+	if len(parts) == 1 {
+		if r.Method != http.MethodGet {
+			methodNotAllowed(w, http.MethodGet)
+			return
+		}
+		item, err := s.service.GetTask(r.Context(), taskID)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, item)
+		return
+	}
+	command := parts[1]
 	agent := r.Header.Get("X-Agent-Id")
 	switch command {
 	case "dependencies":
