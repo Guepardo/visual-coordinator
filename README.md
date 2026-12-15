@@ -161,6 +161,20 @@ vc task result <task-id> --value "Build completed successfully"
 vc task transition <task-id> --to <status>
 ```
 
+## Agent support skills
+
+This repository includes support skills in [`skills/`](skills/) for agent workflows that use the `vc` CLI:
+
+- [`vc-distributed-planner`](skills/vc-distributed-planner/SKILL.md): turns a goal into a distributed execution plan (task DAG/dependency matrix), defines worker ownership, and prepares an orchestrator handoff with ID capture.
+- [`vc-orchestrator`](skills/vc-orchestrator/SKILL.md): materializes the plan in Visual Coordinator using `vc` (`plan`/`task`/dependency commands), confirms state after mutations, and hands real task IDs to workers.
+- [`vc-worker`](skills/vc-worker/SKILL.md): executes an assigned task using task-centric commands only (`vc task show`, `assign`, `transition`, `log`, `result`) and reports progress/blockers with CLI evidence.
+
+Recommended flow:
+
+1. Load `vc-distributed-planner` to produce the dependency matrix and worker assignment plan.
+2. Load `vc-orchestrator` to create the plan/tasks/dependencies with `vc`, capture returned IDs, and dispatch assignments.
+3. Load `vc-worker` for each worker with its assigned task ID; the worker reads task context with `vc task show` and reports execution through task commands.
+
 ## API (overview)
 
 - `GET /health` — backend status.
