@@ -4,3 +4,12 @@ target/
 .env
 *.log
 apps/desktop/src-tauri/binaries/
+
+# Local databases
+*.db
+*.db-*
+apps/backend/*.db
+apps/desktop/src-tauri/*.db
+
+# Local reports
+reports/
