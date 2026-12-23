@@ -41,6 +41,7 @@ type Gateway interface {
 	GetPlan(ctx context.Context, agentID, planID string) ([]byte, error)
 	TransitionPlan(ctx context.Context, agentID, planID string, in Transition) ([]byte, error)
 	CreateTask(ctx context.Context, agentID, planID string, in Task) ([]byte, error)
+	GetTask(ctx context.Context, agentID, taskID string) ([]byte, error)
 	AddDependency(ctx context.Context, agentID, taskID string, in Dependency) ([]byte, error)
 	RemoveDependency(ctx context.Context, agentID, taskID, dependsOnTaskID string) error
 	AssignTask(ctx context.Context, agentID, taskID string, in Assignment) ([]byte, error)
