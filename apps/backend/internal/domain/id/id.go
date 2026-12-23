@@ -3,11 +3,14 @@ package id
 import (
 	"crypto/rand"
 	"fmt"
+	"io"
 )
 
-func New() (string, error) {
+func New() (string, error) { return newFromReader(rand.Reader) }
+
+func newFromReader(reader io.Reader) (string, error) {
 	var value [16]byte
-	if _, err := rand.Read(value[:]); err != nil {
+	if _, err := io.ReadFull(reader, value[:]); err != nil {
 		return "", fmt.Errorf("generate UUID: %w", err)
 	}
 	value[6] = (value[6] & 0x0f) | 0x40

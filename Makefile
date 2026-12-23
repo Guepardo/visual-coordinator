@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: setup dev dev-tauri lint format typecheck test build check
+.PHONY: setup dev dev-tauri lint format typecheck test coverage build check
 
 setup:
 	bun install
@@ -29,6 +29,9 @@ typecheck:
 test:
 	bun run test
 
+coverage:
+	bash scripts/go-coverage.sh
+
 build:
 	bun run build
 
@@ -42,6 +45,8 @@ check:
 	bun run --cwd apps/cli lint
 	bun run --cwd apps/cli typecheck
 	bun run --cwd apps/cli test
+	@echo "==> [go] checking deterministic coverage thresholds"
+	bash scripts/go-coverage.sh
 	@echo "==> [desktop] checking module apps/desktop (React/TS): lint, typecheck"
 	bun run --cwd apps/desktop lint
 	bun run --cwd apps/desktop typecheck

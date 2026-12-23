@@ -2,10 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"flag"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,65 +15,47 @@ import (
 	httpadapter "github.com/visual-coordinator/backend/internal/adapters/http"
 	"github.com/visual-coordinator/backend/internal/adapters/persistence/sqlite"
 	planapp "github.com/visual-coordinator/backend/internal/application/plan"
+	"github.com/visual-coordinator/backend/internal/infrastructure/config"
 )
 
-type healthResponse struct {
-	Status string `json:"status"`
+type serveFunc func(*http.Server) error
+
+func newHandler(api *httpadapter.Server) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", httpadapter.HealthHandler)
+	mux.Handle("/api/", api.Handler())
+	return mux
 }
 
-func healthHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
+func newServer(port int, api *httpadapter.Server) *http.Server {
+	return &http.Server{
+		Addr:              net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
+		Handler:           newHandler(api),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
-
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(healthResponse{Status: "ok"})
 }
 
-func portFromArgs() int {
-	defaultPort := 4317
-	if value, ok := os.LookupEnv("PORT"); ok {
-		if port, err := strconv.Atoi(value); err == nil {
-			defaultPort = port
-		}
-	}
-
-	port := flag.Int("port", defaultPort, "HTTP port")
-	flag.Parse()
-	return *port
-}
-
-func main() {
-	port := portFromArgs()
-	databasePath := os.Getenv("DATABASE_PATH")
-	if databasePath == "" {
-		databasePath = "visual-coordinator.db"
-	}
-	database, err := sqlite.Open(context.Background(), databasePath)
+func run(ctx context.Context, args []string, lookupEnv func(string) string, serve serveFunc) error {
+	cfg, err := config.Load(args, lookupEnv)
 	if err != nil {
-		log.Fatal(err)
+		return err
+	}
+	database, err := sqlite.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		return err
 	}
 	defer database.Close()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", healthHandler)
 	repository := sqlite.NewRepository(database)
-	api := httpadapter.NewServer(planapp.NewService(repository))
-	mux.Handle("/api/", api.Handler())
+	server := newServer(cfg.Port, httpadapter.NewServer(planapp.NewService(repository)))
 
-	server := &http.Server{
-		Addr:              "127.0.0.1:" + strconv.Itoa(port),
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-
-	shutdownContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	shutdownContext, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-shutdownContext.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -84,7 +65,24 @@ func main() {
 	}()
 
 	log.Printf("backend listening on %s", server.Addr)
-	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	serveErr := serve(server)
+	stop()
+	<-shutdownDone
+	if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+		return serveErr
+	}
+	return nil
+}
+
+func main() {
+	lookupEnv := func(key string) string {
+		value, _ := os.LookupEnv(key)
+		return value
+	}
+	serve := func(server *http.Server) error {
+		return server.ListenAndServe()
+	}
+	if err := run(context.Background(), os.Args[1:], lookupEnv, serve); err != nil {
 		log.Fatal(err)
 	}
 }
