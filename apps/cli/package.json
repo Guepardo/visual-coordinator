@@ -5,6 +5,7 @@
     "build": "GOCACHE=${GOCACHE:-/tmp/visual-coordinator-go-cache} go build -buildvcs=false -o vc ./src",
     "lint": "test -z \"$(gofmt -l .)\" && GOCACHE=${GOCACHE:-/tmp/visual-coordinator-go-cache} go vet ./...",
     "typecheck": "GOCACHE=${GOCACHE:-/tmp/visual-coordinator-go-cache} go test -run '^$' ./...",
-    "test": "GOCACHE=${GOCACHE:-/tmp/visual-coordinator-go-cache} go test ./..."
+    "test": "GOCACHE=${GOCACHE:-/tmp/visual-coordinator-go-cache} go test ./...",
+    "coverage": "bash ../../scripts/go-coverage.sh apps/cli"
   }
 }
