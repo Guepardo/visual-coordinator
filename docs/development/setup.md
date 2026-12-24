@@ -50,6 +50,12 @@ DELAY_SECONDS=0.5 ./scripts/demo-planning-agent.sh
 
 O script deixa o plano em revisão; a aprovação continua sendo exclusiva do desktop.
 
+Para simular o ciclo completo com aprovação humana, criação de tarefas, execução em ondas, recuperação de bloqueio e trilha de eventos/acompanhamento:
+
+```sh
+DELAY_SECONDS=0.5 WORK_DELAY_SECONDS=1 ./scripts/demo-planning-workflow.sh
+```
+
 O build de produção da plataforma atual é feito com:
 
 ```sh
