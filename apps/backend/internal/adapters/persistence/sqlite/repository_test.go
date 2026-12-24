@@ -21,6 +21,29 @@ func newTestRepository(t *testing.T) (*Store, *Repository) {
 	return store, NewRepository(store)
 }
 
+func createApprovedPlan(t *testing.T, repository *Repository, title, description, actor string) planapp.Plan {
+	t.Helper()
+	ctx := context.Background()
+	created, err := repository.CreatePlan(ctx, title, description, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections, err := domainplan.ParseMarkdown("# Plan\n\nBody\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.ReplacePlanDocument(ctx, created.ID, 0, sections, actor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.SubmitPlanDocument(ctx, created.ID, 1, actor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.ApprovePlanDocument(ctx, created.ID, 1, "human"); err != nil {
+		t.Fatal(err)
+	}
+	return created
+}
+
 func TestOpenAppliesMigrationsIdempotently(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "backend.db")
@@ -142,14 +165,30 @@ func TestCreatePlanAndTransitionPlanRecordEvents(t *testing.T) {
 	if created.Status != domainplan.Draft || created.Title != "MVP" || created.Description != "desc" {
 		t.Fatalf("unexpected plan: %+v", created)
 	}
-	if err := repository.TransitionPlan(ctx, created.ID, domainplan.Active, "orchestrator"); err != nil {
+	if err := repository.TransitionPlan(ctx, created.ID, domainplan.Active, "orchestrator"); !errors.Is(err, planapp.ErrConflict) {
+		t.Fatalf("expected activation gate conflict, got %v", err)
+	}
+	sections, err := domainplan.ParseMarkdown("# Plan\n\nBody\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.ReplacePlanDocument(ctx, created.ID, 0, sections, "actor"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.SubmitPlanDocument(ctx, created.ID, 1, "actor"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.ApprovePlanDocument(ctx, created.ID, 1, "human"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.TransitionPlan(ctx, created.ID, domainplan.Completed, "orchestrator"); err != nil {
 		t.Fatal(err)
 	}
 	aggregate, err := repository.GetPlan(ctx, created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if aggregate.Plan.Status != domainplan.Active {
+	if aggregate.Plan.Status != domainplan.Completed {
 		t.Fatalf("unexpected status: %s", aggregate.Plan.Status)
 	}
 	eventTypes := make([]string, 0, len(aggregate.Events))
@@ -159,11 +198,17 @@ func TestCreatePlanAndTransitionPlanRecordEvents(t *testing.T) {
 			t.Fatalf("expected decoded payload for %s", event.Type)
 		}
 	}
-	if len(eventTypes) != 2 || eventTypes[0] != "plan.created" || eventTypes[1] != "plan.status_changed" {
-		t.Fatalf("unexpected events: %v", eventTypes)
+	wantTypes := []string{"plan.created", "plan.document_updated", "plan.submitted", "plan.approved", "plan.status_changed"}
+	if len(eventTypes) != len(wantTypes) {
+		t.Fatalf("unexpected events: got %v want %v", eventTypes, wantTypes)
 	}
-	if aggregate.Events[1].Payload["actor"] != "orchestrator" {
-		t.Fatalf("unexpected payload: %+v", aggregate.Events[1].Payload)
+	for i := range wantTypes {
+		if eventTypes[i] != wantTypes[i] {
+			t.Fatalf("unexpected events: got %v want %v", eventTypes, wantTypes)
+		}
+	}
+	if aggregate.Events[4].Payload["actor"] != "orchestrator" {
+		t.Fatalf("unexpected payload: %+v", aggregate.Events[4].Payload)
 	}
 
 	if err := repository.TransitionPlan(ctx, created.ID, domainplan.Draft, "actor"); !errors.Is(err, planapp.ErrConflict) {
@@ -176,14 +221,14 @@ func TestCreatePlanAndTransitionPlanRecordEvents(t *testing.T) {
 	if err := store.db.QueryRowContext(ctx, "SELECT status FROM plans WHERE id = ?", created.ID).Scan(&status); err != nil {
 		t.Fatal(err)
 	}
-	if status != string(domainplan.Active) {
+	if status != string(domainplan.Completed) {
 		t.Fatalf("invalid transition should not change status, got %q", status)
 	}
 	var events int
 	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM events WHERE plan_id = ?", created.ID).Scan(&events); err != nil {
 		t.Fatal(err)
 	}
-	if events != 2 {
+	if events != len(wantTypes) {
 		t.Fatalf("invalid transition should not create event, got %d events", events)
 	}
 }
@@ -191,19 +236,13 @@ func TestCreatePlanAndTransitionPlanRecordEvents(t *testing.T) {
 func TestListPlansAndRunningTasks(t *testing.T) {
 	ctx := context.Background()
 	_, repository := newTestRepository(t)
-	planItem, err := repository.CreatePlan(ctx, "MVP", "graph", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
+	planItem := createApprovedPlan(t, repository, "MVP", "graph", "actor")
 	first, err := repository.CreateTask(ctx, planItem.ID, "First", "spec", 0, "actor")
 	if err != nil {
 		t.Fatal(err)
 	}
 	second, err := repository.CreateTask(ctx, planItem.ID, "Second", "", 1, "actor")
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := repository.TransitionPlan(ctx, planItem.ID, domainplan.Active, "actor"); err != nil {
 		t.Fatal(err)
 	}
 	if err := repository.AssignTask(ctx, first.ID, "worker", "actor"); err != nil {
@@ -249,10 +288,7 @@ func TestListPlansAndRunningTasks(t *testing.T) {
 func TestGetTaskReturnsDetailAndNotFound(t *testing.T) {
 	ctx := context.Background()
 	_, repository := newTestRepository(t)
-	workPlan, err := repository.CreatePlan(ctx, "MVP", "demo", "orchestrator")
-	if err != nil {
-		t.Fatal(err)
-	}
+	workPlan := createApprovedPlan(t, repository, "MVP", "demo", "orchestrator")
 	otherPlan, err := repository.CreatePlan(ctx, "Other", "", "orchestrator")
 	if err != nil {
 		t.Fatal(err)
@@ -286,10 +322,7 @@ func TestGetTaskReturnsDetailAndNotFound(t *testing.T) {
 func TestGetTaskDetailIncludesRelationshipsLogsAndEvents(t *testing.T) {
 	ctx := context.Background()
 	_, repository := newTestRepository(t)
-	planItem, err := repository.CreatePlan(ctx, "MVP", "", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
+	planItem := createApprovedPlan(t, repository, "MVP", "", "actor")
 	first, err := repository.CreateTask(ctx, planItem.ID, "First", "", 0, "actor")
 	if err != nil {
 		t.Fatal(err)

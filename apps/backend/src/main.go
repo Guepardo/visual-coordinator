@@ -16,6 +16,7 @@ import (
 	"github.com/visual-coordinator/backend/internal/adapters/persistence/sqlite"
 	planapp "github.com/visual-coordinator/backend/internal/application/plan"
 	"github.com/visual-coordinator/backend/internal/infrastructure/config"
+	"github.com/visual-coordinator/backend/internal/infrastructure/events"
 )
 
 type serveFunc func(*http.Server) error
@@ -48,7 +49,10 @@ func run(ctx context.Context, args []string, lookupEnv func(string) string, serv
 	defer database.Close()
 
 	repository := sqlite.NewRepository(database)
-	server := newServer(cfg.Port, httpadapter.NewServer(planapp.NewService(repository)))
+	hub := events.NewHub()
+	defer hub.Close()
+	service := planapp.NewService(repository, hub)
+	server := newServer(cfg.Port, httpadapter.NewServer(service, hub))
 
 	shutdownContext, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -57,6 +61,7 @@ func run(ctx context.Context, args []string, lookupEnv func(string) string, serv
 	go func() {
 		defer close(shutdownDone)
 		<-shutdownContext.Done()
+		hub.Close()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {

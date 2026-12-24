@@ -42,6 +42,14 @@ Para simular o ciclo completo de uma única tarefa, com várias etapas, logs, re
 DELAY_SECONDS=0.5 ./scripts/demo-task-lifecycle.sh
 ```
 
+Para simular um agente planejador criando e mantendo o documento markdown do plano (edições por seção, submissão, feedback em lote e nova submissão):
+
+```sh
+DELAY_SECONDS=0.5 ./scripts/demo-planning-agent.sh
+```
+
+O script deixa o plano em revisão; a aprovação continua sendo exclusiva do desktop.
+
 O build de produção da plataforma atual é feito com:
 
 ```sh

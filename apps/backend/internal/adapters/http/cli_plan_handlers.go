@@ -27,6 +27,29 @@ func (s *Server) handleCLIPlans(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCLIPlanRoute(w http.ResponseWriter, r *http.Request) {
 	parts := pathSegments(r.URL.Path, "/api/cli/plans/")
+	if len(parts) == 4 && parts[1] == "document" && parts[2] == "sections" {
+		switch r.Method {
+		case http.MethodPatch:
+			s.handleCLIUpdateSection(w, r, parts[0], parts[3])
+		case http.MethodDelete:
+			s.handleCLIRemoveSection(w, r, parts[0], parts[3])
+		default:
+			requireMethod(w, r, http.MethodPatch, http.MethodDelete)
+		}
+		return
+	}
+	if len(parts) == 3 && parts[1] == "document" && parts[2] == "sections" {
+		s.handleCLIAddSection(w, r, parts[0])
+		return
+	}
+	if len(parts) == 2 && parts[1] == "document" {
+		s.handleCLIReplaceDocument(w, r, parts[0])
+		return
+	}
+	if len(parts) == 2 && parts[1] == "submit" {
+		s.handleCLISubmitPlan(w, r, parts[0])
+		return
+	}
 	if len(parts) != 2 {
 		writeErrorStatus(w, http.StatusNotFound, "not_found", "command not found")
 		return

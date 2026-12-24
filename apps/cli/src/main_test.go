@@ -25,7 +25,7 @@ func TestRunPlanCreateAndJSONOutput(t *testing.T) {
 	defer srv.Close()
 
 	var out bytes.Buffer
-	err := run(context.Background(), []string{"--server", srv.URL, "--agent-id", "agent-1", "--output", "json", "plan", "create", "--title", "Release v1", "--description", "Ship"}, func(string) string { return "" }, &out, srv.Client())
+	err := run(context.Background(), []string{"--server", srv.URL, "--agent-id", "agent-1", "--output", "json", "plan", "create", "--title", "Release v1", "--description", "Ship"}, func(string) string { return "" }, strings.NewReader(""), &out, srv.Client())
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestRunTaskLogUsesAgentAndHumanOutput(t *testing.T) {
 	defer srv.Close()
 
 	var out bytes.Buffer
-	err := run(context.Background(), []string{"--server", srv.URL, "--agent-id", "worker-1", "task", "log", "task-1", "--message", "started", "--level", "info", "--agent", "worker-override"}, func(string) string { return "" }, &out, srv.Client())
+	err := run(context.Background(), []string{"--server", srv.URL, "--agent-id", "worker-1", "task", "log", "task-1", "--message", "started", "--level", "info", "--agent", "worker-override"}, func(string) string { return "" }, strings.NewReader(""), &out, srv.Client())
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestRunDependencyRemoveNoBody(t *testing.T) {
 	defer srv.Close()
 
 	var out bytes.Buffer
-	err := run(context.Background(), []string{"--server", srv.URL, "task", "dependency", "remove", "t2", "--depends-on", "t1"}, func(string) string { return "" }, &out, srv.Client())
+	err := run(context.Background(), []string{"--server", srv.URL, "task", "dependency", "remove", "t2", "--depends-on", "t1"}, func(string) string { return "" }, strings.NewReader(""), &out, srv.Client())
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -104,15 +104,64 @@ func TestRunReturnsBackendError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	err := run(context.Background(), []string{"--server", srv.URL, "plan", "show", "p1"}, func(string) string { return "" }, &bytes.Buffer{}, srv.Client())
+	err := run(context.Background(), []string{"--server", srv.URL, "plan", "show", "p1"}, func(string) string { return "" }, strings.NewReader(""), &bytes.Buffer{}, srv.Client())
 	if err == nil || !strings.Contains(err.Error(), "409 Conflict") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestRunUsageError(t *testing.T) {
-	err := run(context.Background(), []string{}, func(string) string { return "" }, &bytes.Buffer{}, http.DefaultClient)
+	err := run(context.Background(), []string{}, func(string) string { return "" }, strings.NewReader(""), &bytes.Buffer{}, http.DefaultClient)
 	if err == nil || !strings.Contains(err.Error(), "usage: vc") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRunReplaceDocumentReadsInjectedStdin(t *testing.T) {
+	var gotMethod, gotPath, gotBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"revision":1}`))
+	}))
+	defer srv.Close()
+
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"--server", srv.URL, "--agent-id", "worker-1", "--output", "json", "plan", "doc", "replace", "plan-1", "--if-revision", "0", "--file", "-"}, func(string) string { return "" }, strings.NewReader("# From stdin\n"), &out, srv.Client())
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if gotMethod != http.MethodPut || gotPath != "/api/cli/plans/plan-1/document" {
+		t.Fatalf("request = %s %s", gotMethod, gotPath)
+	}
+	if !strings.Contains(gotBody, `"if_revision":0`) || !strings.Contains(gotBody, `"markdown":"# From stdin\n"`) {
+		t.Fatalf("body = %s", gotBody)
+	}
+	if out.String() != "{\"revision\":1}\n" {
+		t.Fatalf("output = %q", out.String())
+	}
+}
+
+func TestRunShowDocumentHumanPrintsMarkdown(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/plans/plan-1/document" {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"plan_id":"plan-1","revision":1,"review_state":"planning","markdown":"# Title\n\nBody\n","sections":[{"id":"sec_1","position":0,"level":1,"heading":"Title","body_markdown":"Body"}]}`))
+	}))
+	defer srv.Close()
+
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"--server", srv.URL, "plan", "doc", "show", "plan-1"}, func(string) string { return "" }, strings.NewReader(""), &out, srv.Client())
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if out.String() != "# Title\n\nBody\n" {
+		t.Fatalf("output = %q", out.String())
 	}
 }

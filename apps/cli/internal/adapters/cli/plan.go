@@ -48,6 +48,24 @@ func (a *App) planCommand() *cli.Command {
 					})
 				},
 			},
+			a.submitCommand(),
+			a.docCommand(),
+			a.feedbackCommand(),
+		},
+	}
+}
+
+func (a *App) submitCommand() *cli.Command {
+	return &cli.Command{
+		Name: "submit", Usage: "submit the plan document for review",
+		Arguments: []cli.Argument{&cli.StringArg{Name: "plan-id", Required: true}},
+		Flags:     []cli.Flag{&cli.IntFlag{Name: "if-revision", Usage: "expected current revision"}},
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			return a.executeAndPrint(ctx, cmd, func(ctx context.Context, agent string) ([]byte, error) {
+				return a.coordinator(cmd).SubmitPlan(ctx, agent, cmd.StringArg("plan-id"), a.ifRevision(cmd))
+			}, func(printer Printer, payload []byte) error {
+				return printer.PrintReceipt(payload)
+			})
 		},
 	}
 }

@@ -187,6 +187,9 @@ func (r *Repository) TransitionPlan(ctx context.Context, planID string, status p
 	if err := plan.Transition(from, status); err != nil {
 		return planapp.Conflictf("%v", err)
 	}
+	if from == plan.Draft && status == plan.Active {
+		return planapp.Conflictf("plan activation requires document approval")
+	}
 	now := time.Now().UTC()
 	if _, err := tx.ExecContext(ctx, "UPDATE plans SET status = ?, updated_at = ? WHERE id = ?", status, now, planID); err != nil {
 		return err

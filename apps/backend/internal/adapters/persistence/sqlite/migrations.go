@@ -22,6 +22,7 @@ type migration struct {
 var migrationList = []migration{
 	{version: 1, name: "initial"},
 	{version: 2, name: "events_and_logs"},
+	{version: 3, name: "planning_workflow"},
 }
 
 func (s *Store) migrate(ctx context.Context) error {

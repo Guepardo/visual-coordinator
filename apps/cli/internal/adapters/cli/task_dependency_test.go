@@ -25,7 +25,7 @@ func TestTaskDependencyAddCommand(t *testing.T) {
 	var out strings.Builder
 	app := New(func(serverURL string) *coordinator.Service {
 		return coordinator.New(httpapi.New(serverURL, server.Client()))
-	}, func(mode string) Printer { return output.New(mode, &out) })
+	}, func(mode string) Printer { return output.New(mode, &out) }, strings.NewReader(""))
 
 	err := app.Command(DefaultConfig(server.URL, "agent-1")).Run(context.Background(), []string{"vc", "task", "dependency", "add", "task-2", "--depends-on", "task-1", "--output", "json"})
 	if err != nil {

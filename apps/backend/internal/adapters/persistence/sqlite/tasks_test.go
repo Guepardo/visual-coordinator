@@ -14,13 +14,7 @@ func TestTaskLifecycleDependenciesEventsAndPlanCompletion(t *testing.T) {
 	ctx := context.Background()
 	store, repository := newTestRepository(t)
 
-	workPlan, err := repository.CreatePlan(ctx, "MVP", "model", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = repository.TransitionPlan(ctx, workPlan.ID, domainplan.Active, "actor"); err != nil {
-		t.Fatal(err)
-	}
+	workPlan := createApprovedPlan(t, repository, "MVP", "model", "actor")
 	first, err := repository.CreateTask(ctx, workPlan.ID, "First", "", 0, "actor")
 	if err != nil {
 		t.Fatal(err)
@@ -90,10 +84,7 @@ func TestTaskLifecycleDependenciesEventsAndPlanCompletion(t *testing.T) {
 func TestTaskTransitionRulesAndEventTypes(t *testing.T) {
 	ctx := context.Background()
 	store, repository := newTestRepository(t)
-	planItem, err := repository.CreatePlan(ctx, "MVP", "", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
+	planItem := createApprovedPlan(t, repository, "MVP", "", "actor")
 	item, err := repository.CreateTask(ctx, planItem.ID, "Task", "", 0, "actor")
 	if err != nil {
 		t.Fatal(err)
@@ -189,10 +180,7 @@ func TestTaskCreationAssignmentAndResultErrors(t *testing.T) {
 		t.Fatalf("expected missing task not found, got %v", err)
 	}
 
-	planItem, err := repository.CreatePlan(ctx, "MVP", "", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
+	planItem := createApprovedPlan(t, repository, "MVP", "", "actor")
 	item, err := repository.CreateTask(ctx, planItem.ID, "Task", "", 0, "actor")
 	if err != nil {
 		t.Fatal(err)
@@ -222,13 +210,10 @@ func TestTaskCreationAssignmentAndResultErrors(t *testing.T) {
 	}
 }
 
-func TestCompletingAllTasksOnlyCompletesActivePlan(t *testing.T) {
+func TestCompletingAllTasksCompletesActivePlan(t *testing.T) {
 	ctx := context.Background()
 	_, repository := newTestRepository(t)
-	planItem, err := repository.CreatePlan(ctx, "MVP", "", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
+	planItem := createApprovedPlan(t, repository, "MVP", "", "actor")
 	item, err := repository.CreateTask(ctx, planItem.ID, "Task", "", 0, "actor")
 	if err != nil {
 		t.Fatal(err)
@@ -245,7 +230,7 @@ func TestCompletingAllTasksOnlyCompletesActivePlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if aggregate.Plan.Status != domainplan.Draft {
-		t.Fatalf("draft plan must not be auto-completed, got %s", aggregate.Plan.Status)
+	if aggregate.Plan.Status != domainplan.Completed {
+		t.Fatalf("active plan must auto-complete when all tasks finish, got %s", aggregate.Plan.Status)
 	}
 }

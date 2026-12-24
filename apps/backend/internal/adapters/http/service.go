@@ -25,8 +25,15 @@ type Service interface {
 	AddTaskLog(context.Context, string, string, string, string, map[string]any) error
 	TransitionPlan(context.Context, string, domainplan.Status, string) error
 	TransitionTask(context.Context, string, string, domaintask.Status, string) error
+
+	GetDocument(context.Context, string) (planapp.PlanDocument, error)
+	ReplaceDocument(context.Context, string, int, string, string) (planapp.DocumentReceipt, error)
+	AddSection(context.Context, string, int, planapp.NewSection, string) (planapp.DocumentReceipt, error)
+	UpdateSection(context.Context, string, string, int, planapp.SectionPatch, string) (planapp.DocumentReceipt, error)
+	RemoveSection(context.Context, string, string, int, string) (planapp.DocumentReceipt, error)
+	SubmitPlan(context.Context, string, int, string) (planapp.DocumentReceipt, error)
+	ApproveDocument(context.Context, string, int, string) (planapp.DocumentReceipt, error)
+	CreateFeedbackBatch(context.Context, string, []planapp.FeedbackDraft, string) (planapp.FeedbackBatch, error)
+	ListFeedback(context.Context, string, bool) ([]planapp.FeedbackView, error)
+	ResolveFeedback(context.Context, string, string, string) (planapp.FeedbackView, error)
 }
-
-type Server struct{ service Service }
-
-func NewServer(service Service) *Server { return &Server{service: service} }

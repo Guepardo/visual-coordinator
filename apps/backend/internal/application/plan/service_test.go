@@ -11,8 +11,9 @@ import (
 )
 
 type fakeRepository struct {
-	calls    []string
-	failWith error
+	calls        []string
+	failWith     error
+	methodErrors map[string]error
 
 	plans        []Plan
 	runningTasks []RunningTaskSummary
@@ -22,26 +23,44 @@ type fakeRepository struct {
 	createdTask  Task
 	dependency   Dependency
 
-	lastPlanID     string
-	lastTaskID     string
-	lastDependsOn  string
-	lastTitle      string
-	lastDesc       string
-	lastSpec       string
-	lastActor      string
-	lastAgent      string
-	lastResult     string
-	lastLevel      string
-	lastMessage    string
-	lastPosition   int
-	lastLimit      int
-	lastPlanStatus domainplan.Status
-	lastTaskStatus domaintask.Status
-	lastMetadata   map[string]any
+	planDocument     PlanDocument
+	receipt          DocumentReceipt
+	feedbackBatch    FeedbackBatch
+	feedbackItems    []FeedbackView
+	resolvedFeedback FeedbackView
+
+	lastPlanID           string
+	lastTaskID           string
+	lastDependsOn        string
+	lastTitle            string
+	lastDesc             string
+	lastSpec             string
+	lastActor            string
+	lastAgent            string
+	lastResult           string
+	lastLevel            string
+	lastMessage          string
+	lastPosition         int
+	lastLimit            int
+	lastPlanStatus       domainplan.Status
+	lastTaskStatus       domaintask.Status
+	lastMetadata         map[string]any
+	lastExpectedRevision int
+	lastSections         []domainplan.Section
+	lastSection          NewSection
+	lastSectionID        string
+	lastPatch            SectionPatch
+	lastDrafts           []FeedbackDraft
+	lastFeedbackID       string
+	lastNote             string
+	lastOpenOnly         bool
 }
 
 func (f *fakeRepository) record(name string) error {
 	f.calls = append(f.calls, name)
+	if err, ok := f.methodErrors[name]; ok {
+		return err
+	}
 	return f.failWith
 }
 
@@ -138,6 +157,86 @@ func (f *fakeRepository) TransitionTask(_ context.Context, taskID, agent string,
 	return f.record("TransitionTask")
 }
 
+func (f *fakeRepository) GetPlanDocument(_ context.Context, planID string) (PlanDocument, error) {
+	f.lastPlanID = planID
+	if err := f.record("GetPlanDocument"); err != nil {
+		return PlanDocument{}, err
+	}
+	return f.planDocument, nil
+}
+
+func (f *fakeRepository) ReplacePlanDocument(_ context.Context, planID string, expectedRevision int, sections []domainplan.Section, actor string) (DocumentReceipt, error) {
+	f.lastPlanID, f.lastExpectedRevision, f.lastSections, f.lastActor = planID, expectedRevision, sections, actor
+	if err := f.record("ReplacePlanDocument"); err != nil {
+		return DocumentReceipt{}, err
+	}
+	return f.receipt, nil
+}
+
+func (f *fakeRepository) AddPlanSection(_ context.Context, planID string, expectedRevision int, section NewSection, actor string) (DocumentReceipt, error) {
+	f.lastPlanID, f.lastExpectedRevision, f.lastSection, f.lastActor = planID, expectedRevision, section, actor
+	if err := f.record("AddPlanSection"); err != nil {
+		return DocumentReceipt{}, err
+	}
+	return f.receipt, nil
+}
+
+func (f *fakeRepository) UpdatePlanSection(_ context.Context, planID, sectionID string, expectedRevision int, patch SectionPatch, actor string) (DocumentReceipt, error) {
+	f.lastPlanID, f.lastSectionID, f.lastExpectedRevision, f.lastPatch, f.lastActor = planID, sectionID, expectedRevision, patch, actor
+	if err := f.record("UpdatePlanSection"); err != nil {
+		return DocumentReceipt{}, err
+	}
+	return f.receipt, nil
+}
+
+func (f *fakeRepository) RemovePlanSection(_ context.Context, planID, sectionID string, expectedRevision int, actor string) (DocumentReceipt, error) {
+	f.lastPlanID, f.lastSectionID, f.lastExpectedRevision, f.lastActor = planID, sectionID, expectedRevision, actor
+	if err := f.record("RemovePlanSection"); err != nil {
+		return DocumentReceipt{}, err
+	}
+	return f.receipt, nil
+}
+
+func (f *fakeRepository) SubmitPlanDocument(_ context.Context, planID string, expectedRevision int, actor string) (DocumentReceipt, error) {
+	f.lastPlanID, f.lastExpectedRevision, f.lastActor = planID, expectedRevision, actor
+	if err := f.record("SubmitPlanDocument"); err != nil {
+		return DocumentReceipt{}, err
+	}
+	return f.receipt, nil
+}
+
+func (f *fakeRepository) ApprovePlanDocument(_ context.Context, planID string, revision int, actor string) (DocumentReceipt, error) {
+	f.lastPlanID, f.lastExpectedRevision, f.lastActor = planID, revision, actor
+	if err := f.record("ApprovePlanDocument"); err != nil {
+		return DocumentReceipt{}, err
+	}
+	return f.receipt, nil
+}
+
+func (f *fakeRepository) CreateFeedbackBatch(_ context.Context, planID string, drafts []FeedbackDraft, actor string) (FeedbackBatch, error) {
+	f.lastPlanID, f.lastDrafts, f.lastActor = planID, drafts, actor
+	if err := f.record("CreateFeedbackBatch"); err != nil {
+		return FeedbackBatch{}, err
+	}
+	return f.feedbackBatch, nil
+}
+
+func (f *fakeRepository) ListPlanFeedback(_ context.Context, planID string, openOnly bool) ([]FeedbackView, error) {
+	f.lastPlanID, f.lastOpenOnly = planID, openOnly
+	if err := f.record("ListPlanFeedback"); err != nil {
+		return nil, err
+	}
+	return f.feedbackItems, nil
+}
+
+func (f *fakeRepository) ResolvePlanFeedback(_ context.Context, feedbackID, note, actor string) (FeedbackView, error) {
+	f.lastFeedbackID, f.lastNote, f.lastActor = feedbackID, note, actor
+	if err := f.record("ResolvePlanFeedback"); err != nil {
+		return FeedbackView{}, err
+	}
+	return f.resolvedFeedback, nil
+}
+
 func TestServiceQueriesDelegateToRepository(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeRepository{
@@ -180,7 +279,7 @@ func TestServiceCommandsDelegateToRepository(t *testing.T) {
 		createdTask: Task{ID: "task-1"},
 		dependency:  Dependency{TaskID: "task-1", DependsOnTaskID: "task-0"},
 	}
-	service := NewService(repo)
+	service := NewService(repo, nil)
 
 	plan, err := service.CreatePlan(ctx, "MVP", "desc", "actor-1")
 	if err != nil || plan.ID != "plan-1" || repo.lastTitle != "MVP" || repo.lastDesc != "desc" || repo.lastActor != "actor-1" {
@@ -228,7 +327,7 @@ func TestServiceCommandsDelegateToRepository(t *testing.T) {
 func TestServiceRejectsInvalidInputBeforeCallingRepository(t *testing.T) {
 	ctx := context.Background()
 	repo := &fakeRepository{}
-	service := NewService(repo)
+	service := NewService(repo, nil)
 
 	cases := []struct {
 		name string
@@ -274,7 +373,7 @@ func TestServicePropagatesRepositoryErrors(t *testing.T) {
 	ctx := context.Background()
 	cause := errors.Join(ErrConflict, errors.New("cycle"))
 	repo := &fakeRepository{failWith: cause}
-	service := NewService(repo)
+	service := NewService(repo, nil)
 
 	checks := []func() error{
 		func() error { _, err := service.ListPlans(ctx); return err },

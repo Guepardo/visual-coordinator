@@ -2,9 +2,20 @@ package planapp
 
 import "context"
 
-type Service struct{ repository Repository }
+type Service struct {
+	repository  Repository
+	broadcaster DocumentBroadcaster
+}
 
-func NewService(repository Repository) *Service { return &Service{repository: repository} }
+// NewService composes the application service. The broadcaster is optional; a
+// missing or nil broadcaster means no notifications are published.
+func NewService(repository Repository, broadcasters ...DocumentBroadcaster) *Service {
+	service := &Service{repository: repository}
+	if len(broadcasters) > 0 {
+		service.broadcaster = broadcasters[0]
+	}
+	return service
+}
 
 func (s *Service) ListPlans(ctx context.Context) ([]Plan, error) {
 	return s.repository.ListPlans(ctx)

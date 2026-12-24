@@ -13,6 +13,9 @@ func (s *Service) CreatePlan(ctx context.Context, title, description, actor stri
 	return s.repository.CreatePlan(ctx, title, description, actor)
 }
 
+// TransitionPlan delegates to persistence, which enforces the activation gate
+// and rejects draft -> active unless the document approval gate is satisfied.
+// Only ApproveDocument may actually approve and activate a plan.
 func (s *Service) TransitionPlan(ctx context.Context, id string, status domainplan.Status, actor string) error {
 	if id == "" {
 		return validationf("plan id is required")

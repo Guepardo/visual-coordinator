@@ -6,6 +6,8 @@ import (
 	domaintask "github.com/visual-coordinator/backend/internal/domain/task"
 )
 
+// CreateTask delegates to persistence/domain, where the approval gate enforces
+// an active plan whose document revision is approved before tasks can exist.
 func (s *Service) CreateTask(ctx context.Context, planID, title, spec string, position int, actor string) (Task, error) {
 	if planID == "" || title == "" {
 		return Task{}, validationf("plan id and task title are required")

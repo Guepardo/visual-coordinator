@@ -21,6 +21,11 @@ type recordedRequest struct {
 
 func runCommand(t *testing.T, args []string, status int, response string) (string, recordedRequest, error) {
 	t.Helper()
+	return runCommandWithInput(t, args, status, response, "")
+}
+
+func runCommandWithInput(t *testing.T, args []string, status int, response, stdinText string) (string, recordedRequest, error) {
+	t.Helper()
 	var mu sync.Mutex
 	var captured recordedRequest
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +48,7 @@ func runCommand(t *testing.T, args []string, status int, response string) (strin
 		return coordinator.New(httpapi.New(serverURL, server.Client()))
 	}, func(mode string) Printer {
 		return output.New(mode, &out)
-	})
+	}, strings.NewReader(stdinText))
 	fullArgs := append([]string{"vc", "--output", "json"}, args...)
 	err := app.Command(DefaultConfig(server.URL, "agent-1")).Run(context.Background(), fullArgs)
 	mu.Lock()
@@ -179,7 +184,7 @@ func TestDefaultConfigAndCommandValidation(t *testing.T) {
 
 	app := New(func(string) *coordinator.Service { return nil }, func(string) Printer {
 		return failingPrinter{}
-	})
+	}, strings.NewReader(""))
 	err := app.Command(DefaultConfig("http://backend", "agent-1")).Run(context.Background(), []string{"vc", "--output", "yaml", "plan", "list"})
 	if err == nil || !strings.Contains(err.Error(), "invalid output") {
 		t.Fatalf("expected invalid output error, got %v", err)
@@ -198,7 +203,7 @@ func TestCommandPropagatesServiceAndPrinterErrors(t *testing.T) {
 	defer server.Close()
 	app := New(func(serverURL string) *coordinator.Service {
 		return coordinator.New(httpapi.New(serverURL, server.Client()))
-	}, func(mode string) Printer { return output.New(mode, io.Discard) })
+	}, func(mode string) Printer { return output.New(mode, io.Discard) }, strings.NewReader(""))
 	err := app.Command(DefaultConfig(server.URL, "agent-1")).Run(context.Background(), []string{"vc", "plan", "list"})
 	if err == nil || !strings.Contains(err.Error(), "500 Internal Server Error") {
 		t.Fatalf("expected backend error, got %v", err)
@@ -210,7 +215,7 @@ func TestCommandPropagatesServiceAndPrinterErrors(t *testing.T) {
 	defer okServer.Close()
 	app = New(func(serverURL string) *coordinator.Service {
 		return coordinator.New(httpapi.New(serverURL, okServer.Client()))
-	}, func(string) Printer { return failingPrinter{} })
+	}, func(string) Printer { return failingPrinter{} }, strings.NewReader(""))
 	err = app.Command(DefaultConfig(okServer.URL, "agent-1")).Run(context.Background(), []string{"vc", "plan", "list"})
 	if err == nil || err.Error() != "print failed" {
 		t.Fatalf("expected printer error, got %v", err)
@@ -219,4 +224,9 @@ func TestCommandPropagatesServiceAndPrinterErrors(t *testing.T) {
 
 type failingPrinter struct{}
 
-func (failingPrinter) Print([]byte) error { return errors.New("print failed") }
+func (failingPrinter) Print([]byte) error                 { return errors.New("print failed") }
+func (failingPrinter) PrintDocument([]byte, string) error { return errors.New("print failed") }
+func (failingPrinter) PrintOutline([]byte) error          { return errors.New("print failed") }
+func (failingPrinter) PrintReceipt([]byte) error          { return errors.New("print failed") }
+func (failingPrinter) PrintFeedbackList([]byte) error     { return errors.New("print failed") }
+func (failingPrinter) PrintFeedbackItem([]byte) error     { return errors.New("print failed") }

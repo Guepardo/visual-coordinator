@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/urfave/cli/v3"
@@ -24,6 +26,11 @@ func DefaultConfig(server, agentID string) Config {
 
 type Printer interface {
 	Print([]byte) error
+	PrintDocument([]byte, string) error
+	PrintOutline([]byte) error
+	PrintReceipt([]byte) error
+	PrintFeedbackList([]byte) error
+	PrintFeedbackItem([]byte) error
 }
 
 type PrinterFactory func(mode string) Printer
@@ -31,10 +38,14 @@ type PrinterFactory func(mode string) Printer
 type App struct {
 	service func(server string) *coordinator.Service
 	printer PrinterFactory
+	stdin   io.Reader
 }
 
-func New(service func(server string) *coordinator.Service, printer PrinterFactory) *App {
-	return &App{service: service, printer: printer}
+func New(service func(server string) *coordinator.Service, printer PrinterFactory, stdin io.Reader) *App {
+	if stdin == nil {
+		stdin = strings.NewReader("")
+	}
+	return &App{service: service, printer: printer, stdin: stdin}
 }
 
 func (a *App) Command(defaults Config) *cli.Command {
@@ -72,6 +83,12 @@ func (a *App) coordinator(cmd *cli.Command) *coordinator.Service {
 }
 
 func (a *App) execute(ctx context.Context, cmd *cli.Command, call func(context.Context, string) ([]byte, error)) error {
+	return a.executeAndPrint(ctx, cmd, call, func(printer Printer, payload []byte) error {
+		return printer.Print(payload)
+	})
+}
+
+func (a *App) executeAndPrint(ctx context.Context, cmd *cli.Command, call func(context.Context, string) ([]byte, error), print func(Printer, []byte) error) error {
 	payload, err := call(ctx, a.agent(cmd))
 	if err != nil {
 		return err
@@ -79,5 +96,38 @@ func (a *App) execute(ctx context.Context, cmd *cli.Command, call func(context.C
 	if len(payload) == 0 {
 		return nil
 	}
-	return a.printer(cmd.String("output")).Print(payload)
+	return print(a.printer(cmd.String("output")), payload)
+}
+
+func (a *App) ifRevision(cmd *cli.Command) *int {
+	if !cmd.IsSet("if-revision") {
+		return nil
+	}
+	value := cmd.Int("if-revision")
+	return &value
+}
+
+func (a *App) markdownInput(cmd *cli.Command) (*string, error) {
+	if !cmd.IsSet("file") {
+		return nil, nil
+	}
+	path := cmd.String("file")
+	if path == "" {
+		return nil, nil
+	}
+	var data []byte
+	var err error
+	if path == "-" {
+		data, err = io.ReadAll(a.stdin)
+		if err != nil {
+			return nil, fmt.Errorf("read markdown from stdin: %w", err)
+		}
+	} else {
+		data, err = os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read markdown file %q: %w", path, err)
+		}
+	}
+	text := string(data)
+	return &text, nil
 }
