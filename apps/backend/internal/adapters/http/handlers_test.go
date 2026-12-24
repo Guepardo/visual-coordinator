@@ -69,11 +69,15 @@ func TestCORSPreflight(t *testing.T) {
 	}
 	if recorder.Header().Get("Access-Control-Allow-Origin") != "*" ||
 		recorder.Header().Get("Access-Control-Allow-Headers") != "Content-Type, X-Agent-Id" ||
-		recorder.Header().Get("Access-Control-Allow-Methods") != "GET, POST, PUT, DELETE, OPTIONS" {
+		recorder.Header().Get("Access-Control-Allow-Methods") != "GET, POST, PUT, PATCH, DELETE, OPTIONS" {
 		t.Fatalf("unexpected CORS headers: %v", recorder.Header())
 	}
 	if len(fake.calls) != 0 {
 		t.Fatalf("preflight must not call service: %v", fake.calls)
+	}
+	patchPreflight := doRequest(NewServer(fake).Handler(), http.MethodOptions, "/api/cli/plans/p1/document/sections/sec_1", "", nil)
+	if patchPreflight.Code != http.StatusNoContent || !strings.Contains(patchPreflight.Header().Get("Access-Control-Allow-Methods"), "PATCH") {
+		t.Fatalf("unexpected PATCH preflight: %d %v", patchPreflight.Code, patchPreflight.Header())
 	}
 }
 
@@ -107,6 +111,22 @@ func TestMethodNotAllowedAndUnknownRoutes(t *testing.T) {
 		{"cli transition extra segment", http.MethodPost, "/api/cli/tasks/t1/transition/extra", http.StatusNotFound, ""},
 		{"cli logs extra segment", http.MethodPost, "/api/cli/tasks/t1/logs/extra", http.StatusNotFound, ""},
 		{"dependency extra segment", http.MethodPost, "/api/cli/tasks/t1/dependencies/t2/extra", http.StatusNotFound, ""},
+		{"document method", http.MethodPost, "/api/plans/p1/document", http.StatusMethodNotAllowed, "GET"},
+		{"approve method", http.MethodGet, "/api/plans/p1/document/approve", http.StatusMethodNotAllowed, "POST"},
+		{"events method", http.MethodPost, "/api/plans/p1/document/events", http.StatusMethodNotAllowed, "GET"},
+		{"feedback method", http.MethodPut, "/api/plans/p1/feedback", http.StatusMethodNotAllowed, "GET, POST"},
+		{"cli replace method", http.MethodGet, "/api/cli/plans/p1/document", http.StatusMethodNotAllowed, "PUT"},
+		{"cli add section method", http.MethodGet, "/api/cli/plans/p1/document/sections", http.StatusMethodNotAllowed, "POST"},
+		{"cli section method", http.MethodGet, "/api/cli/plans/p1/document/sections/sec_1", http.StatusMethodNotAllowed, "PATCH, DELETE"},
+		{"cli submit method", http.MethodGet, "/api/cli/plans/p1/submit", http.StatusMethodNotAllowed, "POST"},
+		{"cli feedback resolve method", http.MethodGet, "/api/cli/feedback/fb_1/resolve", http.StatusMethodNotAllowed, "POST"},
+		{"plan document extra segment", http.MethodGet, "/api/plans/p1/document/approve/extra", http.StatusNotFound, ""},
+		{"plan document unknown command", http.MethodGet, "/api/plans/p1/document/nope", http.StatusNotFound, ""},
+		{"plan feedback extra segment", http.MethodGet, "/api/plans/p1/feedback/extra", http.StatusNotFound, ""},
+		{"cli plan document extra segment", http.MethodPost, "/api/cli/plans/p1/document/extra", http.StatusNotFound, ""},
+		{"cli feedback missing id", http.MethodGet, "/api/cli/feedback/", http.StatusNotFound, ""},
+		{"cli feedback unknown command", http.MethodPost, "/api/cli/feedback/fb_1/nope", http.StatusNotFound, ""},
+		{"cli feedback extra segment", http.MethodPost, "/api/cli/feedback/fb_1/resolve/extra", http.StatusNotFound, ""},
 		{"unknown route", http.MethodGet, "/unknown", http.StatusNotFound, ""},
 	}
 	for _, tc := range cases {
@@ -284,6 +304,13 @@ func TestJSONEndpointsRejectInvalidBodies(t *testing.T) {
 		{http.MethodPost, "/api/cli/tasks/t1/transition"},
 		{http.MethodPost, "/api/cli/tasks/t1/logs"},
 		{http.MethodPost, "/api/cli/tasks/t1/dependencies"},
+		{http.MethodPost, "/api/plans/p1/document/approve"},
+		{http.MethodPut, "/api/cli/plans/p1/document"},
+		{http.MethodPost, "/api/cli/plans/p1/document/sections"},
+		{http.MethodPatch, "/api/cli/plans/p1/document/sections/sec_1"},
+		{http.MethodPost, "/api/cli/plans/p1/submit"},
+		{http.MethodPost, "/api/plans/p1/feedback"},
+		{http.MethodPost, "/api/cli/feedback/fb_1/resolve"},
 	}
 	for _, route := range routes {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
@@ -355,10 +382,26 @@ func TestHandlersPropagateServiceErrors(t *testing.T) {
 		{http.MethodPost, "/api/cli/tasks/t1/logs", `{"message":"msg"}`},
 		{http.MethodPost, "/api/cli/tasks/t1/dependencies", `{"depends_on_task_id":"t0"}`},
 		{http.MethodDelete, "/api/cli/tasks/t1/dependencies/t0", ""},
+		{http.MethodGet, "/api/plans/p1/document", ""},
+		{http.MethodPost, "/api/plans/p1/document/approve", `{"revision":1}`},
+		{http.MethodPut, "/api/cli/plans/p1/document", `{"if_revision":0,"markdown":"# Hi"}`},
+		{http.MethodPost, "/api/cli/plans/p1/document/sections", `{"if_revision":0,"heading":"Hi","level":1,"body_markdown":"Body"}`},
+		{http.MethodPatch, "/api/cli/plans/p1/document/sections/sec_1", `{"if_revision":1,"heading":"Hi"}`},
+		{http.MethodDelete, "/api/cli/plans/p1/document/sections/sec_1?if_revision=1", ""},
+		{http.MethodPost, "/api/cli/plans/p1/submit", `{"if_revision":1}`},
+		{http.MethodGet, "/api/plans/p1/feedback", ""},
+		{http.MethodPost, "/api/plans/p1/feedback", `{"items":[{"comment":"fix"}]}`},
+		{http.MethodPost, "/api/cli/feedback/fb_1/resolve", `{"note":"done"}`},
 	}
 	for _, request := range requests {
 		fake := &fakeService{errors: map[string]error{}}
-		for _, method := range []string{"ListPlans", "ListRunningTasks", "GetPlan", "GetTaskDetail", "GetTask", "CreatePlan", "CreateTask", "AddDependency", "RemoveDependency", "AssignTask", "SetTaskResult", "AddTaskLog", "TransitionPlan", "TransitionTask"} {
+		for _, method := range []string{
+			"ListPlans", "ListRunningTasks", "GetPlan", "GetTaskDetail", "GetTask",
+			"CreatePlan", "CreateTask", "AddDependency", "RemoveDependency", "AssignTask",
+			"SetTaskResult", "AddTaskLog", "TransitionPlan", "TransitionTask",
+			"GetDocument", "ReplaceDocument", "AddSection", "UpdateSection", "RemoveSection",
+			"SubmitPlan", "ApproveDocument", "CreateFeedbackBatch", "ListFeedback", "ResolveFeedback",
+		} {
 			fake.errors[method] = planapp.ErrNotFound
 		}
 		recorder := doRequest(NewServer(fake).Handler(), request.method, request.path, request.body, nil)

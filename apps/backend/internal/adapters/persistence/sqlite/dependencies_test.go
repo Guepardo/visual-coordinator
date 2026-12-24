@@ -11,14 +11,8 @@ import (
 func TestDependencyValidationRules(t *testing.T) {
 	ctx := context.Background()
 	store, repository := newTestRepository(t)
-	firstPlan, err := repository.CreatePlan(ctx, "one", "", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
-	secondPlan, err := repository.CreatePlan(ctx, "two", "", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
+	firstPlan := createApprovedPlan(t, repository, "one", "", "actor")
+	secondPlan := createApprovedPlan(t, repository, "two", "", "actor")
 	a, err := repository.CreateTask(ctx, firstPlan.ID, "a", "", 0, "actor")
 	if err != nil {
 		t.Fatal(err)

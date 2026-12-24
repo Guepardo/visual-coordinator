@@ -1,9 +1,21 @@
 package planapp
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 func validationf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrValidation, fmt.Sprintf(format, args...))
+}
+
+// wrapValidation translates a domain validation failure into the application
+// validation sentinel while preserving the original cause.
+func wrapValidation(err error) error {
+	if errors.Is(err, ErrValidation) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrValidation, err)
 }
 
 // Validationf builds a validation error carrying the standard sentinel.

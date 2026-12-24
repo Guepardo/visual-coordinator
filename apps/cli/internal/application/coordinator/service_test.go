@@ -7,16 +7,22 @@ import (
 )
 
 type fakeGateway struct {
-	calls []string
-	plan  Plan
-	task  Task
-	log   Log
-	assn  Assignment
-	res   Result
-	tr    Transition
-	dep   Dependency
-	err   error
-	resp  []byte
+	calls    []string
+	plan     Plan
+	task     Task
+	log      Log
+	assn     Assignment
+	res      Result
+	tr       Transition
+	dep      Dependency
+	docInput DocumentInput
+	secInput SectionInput
+	patch    SectionPatch
+	ifRev    int
+	openOnly bool
+	note     string
+	err      error
+	resp     []byte
 }
 
 func (f *fakeGateway) CreatePlan(_ context.Context, agentID string, in Plan) ([]byte, error) {
@@ -73,6 +79,45 @@ func (f *fakeGateway) SetTaskResult(_ context.Context, agentID, taskID string, i
 func (f *fakeGateway) AddTaskLog(_ context.Context, agentID, taskID string, in Log) ([]byte, error) {
 	f.calls = append(f.calls, "AddTaskLog:"+agentID+":"+taskID)
 	f.log = in
+	return f.resp, f.err
+}
+func (f *fakeGateway) GetDocument(_ context.Context, agentID, planID string) ([]byte, error) {
+	f.calls = append(f.calls, "GetDocument:"+agentID+":"+planID)
+	return f.resp, f.err
+}
+func (f *fakeGateway) ReplaceDocument(_ context.Context, agentID, planID string, in DocumentInput) ([]byte, error) {
+	f.calls = append(f.calls, "ReplaceDocument:"+agentID+":"+planID)
+	f.docInput = in
+	return f.resp, f.err
+}
+func (f *fakeGateway) AddSection(_ context.Context, agentID, planID string, in SectionInput) ([]byte, error) {
+	f.calls = append(f.calls, "AddSection:"+agentID+":"+planID)
+	f.secInput = in
+	return f.resp, f.err
+}
+func (f *fakeGateway) UpdateSection(_ context.Context, agentID, planID, sectionID string, in SectionPatch) ([]byte, error) {
+	f.calls = append(f.calls, "UpdateSection:"+agentID+":"+planID+":"+sectionID)
+	f.patch = in
+	return f.resp, f.err
+}
+func (f *fakeGateway) RemoveSection(_ context.Context, agentID, planID, sectionID string, ifRevision int) ([]byte, error) {
+	f.calls = append(f.calls, "RemoveSection:"+agentID+":"+planID+":"+sectionID)
+	f.ifRev = ifRevision
+	return f.resp, f.err
+}
+func (f *fakeGateway) SubmitPlan(_ context.Context, agentID, planID string, ifRevision int) ([]byte, error) {
+	f.calls = append(f.calls, "SubmitPlan:"+agentID+":"+planID)
+	f.ifRev = ifRevision
+	return f.resp, f.err
+}
+func (f *fakeGateway) ListFeedback(_ context.Context, agentID, planID string, openOnly bool) ([]byte, error) {
+	f.calls = append(f.calls, "ListFeedback:"+agentID+":"+planID)
+	f.openOnly = openOnly
+	return f.resp, f.err
+}
+func (f *fakeGateway) ResolveFeedback(_ context.Context, agentID, feedbackID, note string) ([]byte, error) {
+	f.calls = append(f.calls, "ResolveFeedback:"+agentID+":"+feedbackID)
+	f.note = note
 	return f.resp, f.err
 }
 

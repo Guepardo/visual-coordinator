@@ -35,6 +35,27 @@ type Dependency struct {
 	DependsOnTaskID string
 }
 
+type DocumentInput struct {
+	IfRevision int
+	Markdown   string
+}
+
+type SectionInput struct {
+	IfRevision     int
+	Heading        string
+	Level          int
+	BodyMarkdown   string
+	AfterSectionID string
+}
+
+type SectionPatch struct {
+	IfRevision     int
+	Heading        *string
+	Level          *int
+	BodyMarkdown   *string
+	AppendMarkdown *string
+}
+
 type Gateway interface {
 	CreatePlan(ctx context.Context, agentID string, in Plan) ([]byte, error)
 	ListPlans(ctx context.Context, agentID string) ([]byte, error)
@@ -48,4 +69,12 @@ type Gateway interface {
 	TransitionTask(ctx context.Context, agentID, taskID string, in Transition) ([]byte, error)
 	SetTaskResult(ctx context.Context, agentID, taskID string, in Result) ([]byte, error)
 	AddTaskLog(ctx context.Context, agentID, taskID string, in Log) ([]byte, error)
+	GetDocument(ctx context.Context, agentID, planID string) ([]byte, error)
+	ReplaceDocument(ctx context.Context, agentID, planID string, in DocumentInput) ([]byte, error)
+	AddSection(ctx context.Context, agentID, planID string, in SectionInput) ([]byte, error)
+	UpdateSection(ctx context.Context, agentID, planID, sectionID string, in SectionPatch) ([]byte, error)
+	RemoveSection(ctx context.Context, agentID, planID, sectionID string, ifRevision int) ([]byte, error)
+	SubmitPlan(ctx context.Context, agentID, planID string, ifRevision int) ([]byte, error)
+	ListFeedback(ctx context.Context, agentID, planID string, openOnly bool) ([]byte, error)
+	ResolveFeedback(ctx context.Context, agentID, feedbackID, note string) ([]byte, error)
 }

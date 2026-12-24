@@ -184,6 +184,32 @@ classDiagram
             <<domain/id/id.go>>
             +New() string
         }
+        class DomainDocument {
+            <<domain/plan/document.go>>
+            +HasContent() bool
+            +ReviewState(status) ReviewState
+            +Markdown() string
+            +ParseMarkdown(markdown) []Section
+            +RenderMarkdown(sections) string
+            +ValidateSection(section) error
+            +ValidateSections(sections) error
+            +ValidateDocument(document) error
+        }
+        class PlanRules {
+            <<domain/plan/rules.go>>
+            +DeriveReviewState(status, revision, submitted, approved) ReviewState
+            +EnsureDocumentEditable(status, state) error
+            +EnsureCanSubmit(status, document, openFeedback) error
+            +EnsureCanApprove(status, document, openFeedback) error
+            +EnsureCanCreateTasks(status, revision, approved) error
+            +TransitionFeedback(from) FeedbackStatus
+        }
+        class DomainFeedback {
+            <<domain/plan/feedback.go>>
+            +IsOpen() bool
+            +Validate() error
+            +MarkAddressed(actor, note) error
+        }
     }
 
     namespace Application {
@@ -196,6 +222,14 @@ classDiagram
             TaskLog
             Aggregate
             TaskDetail
+            PlanDocument
+            DocumentSection
+            DocumentReceipt
+            NewSection
+            SectionPatch
+            FeedbackDraft
+            FeedbackView
+            FeedbackBatch
         }
         class AppRepository {
             <<interface types.go>>
@@ -211,6 +245,20 @@ classDiagram
             +AssignTask(ctx, taskID, agent, actor)
             +SetTaskResult(ctx, taskID, result, agent, actor)
             +AddTaskLog(ctx, taskID, level, message, agent, metadata)
+            +GetPlanDocument(ctx, planID)
+            +ReplacePlanDocument(ctx, planID, expectedRevision, sections, actor)
+            +AddPlanSection(ctx, planID, expectedRevision, input, actor)
+            +UpdatePlanSection(ctx, planID, sectionID, expectedRevision, patch, actor)
+            +RemovePlanSection(ctx, planID, sectionID, expectedRevision, actor)
+            +SubmitPlanDocument(ctx, planID, expectedRevision, actor)
+            +ApprovePlanDocument(ctx, planID, revision, actor)
+            +CreateFeedbackBatch(ctx, planID, drafts, actor)
+            +ListPlanFeedback(ctx, planID, openOnly)
+            +ResolvePlanFeedback(ctx, feedbackID, note, actor)
+        }
+        class DocumentBroadcaster {
+            <<interface types.go>>
+            +Publish(planID, revision)
         }
         class AppErrors {
             <<application/plan/errors.go + helpers.go>>
@@ -225,6 +273,7 @@ classDiagram
         class Service {
             <<struct service.go>>
             -repository Repository
+            -broadcaster DocumentBroadcaster
         }
         class Queries {
             <<queries/service.go>>
@@ -251,11 +300,30 @@ classDiagram
             AddDependency()
             RemoveDependency()
         }
+        class DocumentUseCases {
+            <<document.go>>
+            GetDocument()
+            ReplaceDocument()
+            AddSection()
+            UpdateSection()
+            RemoveSection()
+            SubmitPlan()
+            ApproveDocument()
+        }
+        class FeedbackUseCases {
+            <<feedback.go>>
+            CreateFeedbackBatch()
+            ListFeedback()
+            ResolveFeedback()
+        }
         Queries ..> Service : métodos de Service
         PlanUseCases ..> Service : métodos de Service
         TaskUseCases ..> Service : métodos de Service
         DependencyUseCases ..> Service : métodos de Service
+        DocumentUseCases ..> Service : métodos de Service
+        FeedbackUseCases ..> Service : métodos de Service
         Service --> AppRepository : usa porta
+        Service --> DocumentBroadcaster : publica revisão após commit
         Service --> AppErrors : retorna erros tipados
         Service --> AppTypes : usa tipos da porta
     }
@@ -264,6 +332,7 @@ classDiagram
         class HTTPServer {
             <<struct server.go>>
             -service Service
+            -events DocumentEventSubscriber
             +Handler() http.Handler
         }
         class HTTPService {
@@ -282,11 +351,46 @@ classDiagram
             +AddTaskLog(ctx, ...)
             +TransitionPlan(ctx, ...)
             +TransitionTask(ctx, ...)
+            +GetDocument(ctx, planID)
+            +ReplaceDocument(ctx, ...)
+            +AddSection(ctx, ...)
+            +UpdateSection(ctx, ...)
+            +RemoveSection(ctx, ...)
+            +SubmitPlan(ctx, ...)
+            +ApproveDocument(ctx, ...)
+            +CreateFeedbackBatch(ctx, ...)
+            +ListFeedback(ctx, planID, openOnly)
+            +ResolveFeedback(ctx, ...)
         }
         class PlanHandlers {
             <<plan_handlers.go>>
             +handlePlans(w, r)
             +handlePlanRoute(w, r)
+        }
+        class DocumentHandlers {
+            <<document_handlers.go>>
+            +handlePlanDocument(w, r, planID)
+            +handleApproveDocument(w, r, planID)
+            +handleCLIReplaceDocument(w, r, planID)
+            +handleCLIAddSection(w, r, planID)
+            +handleCLIUpdateSection(w, r, planID, sectionID)
+            +handleCLIRemoveSection(w, r, planID, sectionID)
+            +handleCLISubmitPlan(w, r, planID)
+        }
+        class FeedbackHandlers {
+            <<feedback_handlers.go>>
+            +handlePlanFeedback(w, r, planID)
+            +handleCreateFeedback(w, r, planID)
+            +handleCLIFeedbackRoute(w, r)
+        }
+        class DocumentEvents {
+            <<document_events.go>>
+            +handleDocumentEvents(w, r, planID)
+        }
+        class DocumentEventSubscriber {
+            <<interface server.go>>
+            +Subscribe(planID) channel
+            +Unsubscribe(planID, stream)
         }
         class CLIPlanHandlers {
             <<cli_plan_handlers.go>>
@@ -320,11 +424,22 @@ classDiagram
             +HealthHandler(w, r)
         }
         HTTPServer --> HTTPService : depende da abstração
+        HTTPServer --> DocumentEventSubscriber : SSE subscribe/unsubscribe
         HTTPServer ..> PlanHandlers : métodos
         HTTPServer ..> CLIPlanHandlers : métodos
         HTTPServer ..> CLITaskHandlers : métodos
+        PlanHandlers ..> DocumentHandlers : rotas /document, /approve, /events
+        PlanHandlers ..> FeedbackHandlers : rotas /feedback
+        PlanHandlers ..> DocumentEvents : rota /document/events
+        CLIPlanHandlers ..> DocumentHandlers : rotas /document e /submit
+        DocumentEvents --> DocumentEventSubscriber : assina revisões
         PlanHandlers ..> RequestHelpers
         PlanHandlers ..> ResponseHelpers
+        DocumentHandlers ..> RequestHelpers
+        DocumentHandlers ..> ResponseHelpers
+        FeedbackHandlers ..> RequestHelpers
+        FeedbackHandlers ..> ResponseHelpers
+        DocumentEvents ..> ResponseHelpers
         CLIPlanHandlers ..> RequestHelpers
         CLIPlanHandlers ..> ResponseHelpers
         CLITaskHandlers ..> RequestHelpers
@@ -377,6 +492,37 @@ classDiagram
             <<logs.go>>
             AddTaskLog()
         }
+        class DocumentPersistence {
+            <<documents.go>>
+            GetPlanDocument()
+            ReplacePlanDocument()
+            AddPlanSection()
+            UpdatePlanSection()
+            RemovePlanSection()
+            SubmitPlanDocument()
+            ApprovePlanDocument()
+            requireEditableDocument()
+            loadPlanDocumentRecord()
+            bumpDocumentRevision()
+            insertDocumentEvent()
+            shiftSectionPositions()
+            assignSectionPositions()
+            newSectionID()
+        }
+        class RevisionConflictError {
+            <<documents.go>>
+            +Error() string
+            +Unwrap() error
+        }
+        class FeedbackPersistence {
+            <<feedback.go>>
+            CreateFeedbackBatch()
+            ListPlanFeedback()
+            ResolvePlanFeedback()
+            scanFeedbackView()
+            newFeedbackID()
+            newBatchID()
+        }
         class EventHelpers {
             <<events.go>>
             +insertAggregateEvent(...)
@@ -388,12 +534,23 @@ classDiagram
         TaskPersistence ..> SQLiteRepository : métodos de SQLiteRepository
         DependencyPersistence ..> SQLiteRepository : métodos de SQLiteRepository
         LogPersistence ..> SQLiteRepository : métodos de SQLiteRepository
+        DocumentPersistence ..> SQLiteRepository : métodos de SQLiteRepository
+        FeedbackPersistence ..> SQLiteRepository : métodos de SQLiteRepository
         PlanPersistence ..> EventHelpers : grava eventos na transação
         TaskPersistence ..> EventHelpers : grava eventos na transação
         DependencyPersistence ..> EventHelpers : grava eventos na transação
         LogPersistence ..> EventHelpers : grava eventos na transação
+        DocumentPersistence ..> EventHelpers : grava eventos na transação
+        FeedbackPersistence ..> EventHelpers : grava eventos na transação
         TaskPersistence ..> DomainTask : AuthorizeWorker/ValidateReady/EventType
+        TaskPersistence ..> PlanRules : EnsureCanCreateTasks
         PlanPersistence ..> DomainPlan : Transition
+        PlanPersistence ..> PlanRules : bloqueia draft -> active sem aprovação
+        DocumentPersistence ..> DomainDocument : ParseMarkdown/ValidateSections
+        DocumentPersistence ..> PlanRules : DeriveReviewState/Ensure* gates
+        FeedbackPersistence ..> DomainFeedback : Validate/MarkAddressed
+        FeedbackPersistence ..> PlanRules : TransitionFeedback
+        DocumentPersistence ..> RevisionConflictError : reporta revisão atual
         SQLiteRepository ..> DomainID : gera IDs
     }
 
@@ -401,6 +558,17 @@ classDiagram
         class Config {
             <<infrastructure/config/config.go>>
             +Load(args, lookupEnv) (Config, error)
+        }
+        class Hub {
+            <<struct infrastructure/events/hub.go>>
+            -mu sync.Mutex
+            -closed bool
+            -subscribers map
+            +NewHub() *Hub
+            +Subscribe(planID) channel
+            +Unsubscribe(planID, stream)
+            +Publish(planID, revision)
+            +Close()
         }
     }
 
@@ -412,18 +580,24 @@ classDiagram
 
     HTTPService <|.. Service : implementada por *planapp.Service
     AppRepository <|.. SQLiteRepository : implementa Repository
+    DocumentBroadcaster <|.. Hub : implementa Publish
+    DocumentEventSubscriber <|.. Hub : implementa Subscribe/Unsubscribe
     Main --> Config : carrega configuração
     Main --> Store : abre banco
     Main --> SQLiteRepository : compõe repositório
-    Main --> Service : compõe casos de uso
-    Main --> HTTPServer : compõe API
+    Main --> Hub : cria e encerra hub SSE
+    Main --> Service : compõe casos de uso (repository + hub)
+    Main --> HTTPServer : compõe API (service + hub)
     Main --> HealthHandler : registra /health
 }
 
     note for HTTPService "Implementada por *planapp.Service sem importar HTTP"
     note for SQLiteRepository "Implementa application/plan.Repository; Store só cuida de conexão e migrações"
     note for TaskRules "Regras puras testadas sem SQLite"
+    note for PlanRules "Deriva review_state e impõe gates de edição, submit, aprovação e criação de tarefas"
     note for EventHelpers "Estado e eventos são gravados na mesma transação"
+    note for Hub "Hub em memória por plano; publica {revision} somente após commit, best-effort"
+    note for RevisionConflictError "Envelope HTTP adiciona current_revision em conflitos de revisão"
 ```
 
 ### Principais mudanças visíveis no diagrama "depois"
@@ -435,3 +609,5 @@ classDiagram
 - `SQLiteRepository` concentra a persistência, com arquivos por agregado e helpers de evento compartilhados.
 - Regras de domínio (`TaskRules` e `Transition`) deixaram de depender de SQLite.
 - `Main` ficou restrito à composição, com configuração extraída para `Config`.
+- **Planejamento documental (ADR-004):** `DomainDocument`/`DomainFeedback` concentram parse/render canônico, limites e transição de feedback; `PlanRules` deriva `review_state` e aplica os gates de edição, submissão, aprovação e criação de tarefas sem conhecer HTTP/SQLite. `DocumentPersistence` e `FeedbackPersistence` gravam estado + revisão + evento na mesma transação e reportam `RevisionConflictError` (que vira `current_revision` no envelope HTTP). `Service` recebe um `DocumentBroadcaster` opcional e publica `{revision}` somente depois do commit; `Hub` (infraestrutura, em memória) implementa `DocumentBroadcaster` e a porta `DocumentEventSubscriber` consumida pelo handler SSE. `DocumentHandlers`, `FeedbackHandlers` e `DocumentEvents` mantêm os handlers finos, apenas decodificando requests, chamando `HTTPService` e traduzindo erros.
+- `DocumentBroadcaster` e `DocumentEventSubscriber` são portas pequenas definidas pelos consumidores (`application/plan` e `adapters/http`), permitindo testar serviço e SSE sem subir o hub real; a migration 003 adiciona `plan_documents`, `plan_sections` e `plan_feedback` sem alterar `plans`/`tasks`/`events`.

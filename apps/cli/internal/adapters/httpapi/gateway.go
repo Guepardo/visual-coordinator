@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/visual-coordinator/cli/internal/application/coordinator"
@@ -61,6 +62,68 @@ func (g *Gateway) SetTaskResult(ctx context.Context, agentID, taskID string, in 
 }
 func (g *Gateway) AddTaskLog(ctx context.Context, agentID, taskID string, in coordinator.Log) ([]byte, error) {
 	return g.do(ctx, http.MethodPost, "/api/cli/tasks/"+url.PathEscape(taskID)+"/logs", agentID, map[string]any{"level": in.Level, "message": in.Message, "metadata": in.Metadata})
+}
+
+func (g *Gateway) GetDocument(ctx context.Context, agentID, planID string) ([]byte, error) {
+	return g.do(ctx, http.MethodGet, "/api/plans/"+url.PathEscape(planID)+"/document", agentID, nil)
+}
+
+func (g *Gateway) ReplaceDocument(ctx context.Context, agentID, planID string, in coordinator.DocumentInput) ([]byte, error) {
+	return g.do(ctx, http.MethodPut, "/api/cli/plans/"+url.PathEscape(planID)+"/document", agentID, map[string]any{
+		"if_revision": in.IfRevision,
+		"markdown":    in.Markdown,
+	})
+}
+
+func (g *Gateway) AddSection(ctx context.Context, agentID, planID string, in coordinator.SectionInput) ([]byte, error) {
+	body := map[string]any{
+		"if_revision":   in.IfRevision,
+		"heading":       in.Heading,
+		"level":         in.Level,
+		"body_markdown": in.BodyMarkdown,
+	}
+	if in.AfterSectionID != "" {
+		body["after_section_id"] = in.AfterSectionID
+	}
+	return g.do(ctx, http.MethodPost, "/api/cli/plans/"+url.PathEscape(planID)+"/document/sections", agentID, body)
+}
+
+func (g *Gateway) UpdateSection(ctx context.Context, agentID, planID, sectionID string, in coordinator.SectionPatch) ([]byte, error) {
+	body := map[string]any{"if_revision": in.IfRevision}
+	if in.Heading != nil {
+		body["heading"] = *in.Heading
+	}
+	if in.Level != nil {
+		body["level"] = *in.Level
+	}
+	if in.BodyMarkdown != nil {
+		body["body_markdown"] = *in.BodyMarkdown
+	}
+	if in.AppendMarkdown != nil {
+		body["append_markdown"] = *in.AppendMarkdown
+	}
+	return g.do(ctx, http.MethodPatch, "/api/cli/plans/"+url.PathEscape(planID)+"/document/sections/"+url.PathEscape(sectionID), agentID, body)
+}
+
+func (g *Gateway) RemoveSection(ctx context.Context, agentID, planID, sectionID string, ifRevision int) ([]byte, error) {
+	query := url.Values{"if_revision": {strconv.Itoa(ifRevision)}}
+	return g.do(ctx, http.MethodDelete, "/api/cli/plans/"+url.PathEscape(planID)+"/document/sections/"+url.PathEscape(sectionID)+"?"+query.Encode(), agentID, nil)
+}
+
+func (g *Gateway) SubmitPlan(ctx context.Context, agentID, planID string, ifRevision int) ([]byte, error) {
+	return g.do(ctx, http.MethodPost, "/api/cli/plans/"+url.PathEscape(planID)+"/submit", agentID, map[string]any{"if_revision": ifRevision})
+}
+
+func (g *Gateway) ListFeedback(ctx context.Context, agentID, planID string, openOnly bool) ([]byte, error) {
+	path := "/api/plans/" + url.PathEscape(planID) + "/feedback"
+	if openOnly {
+		path += "?open=true"
+	}
+	return g.do(ctx, http.MethodGet, path, agentID, nil)
+}
+
+func (g *Gateway) ResolveFeedback(ctx context.Context, agentID, feedbackID, note string) ([]byte, error) {
+	return g.do(ctx, http.MethodPost, "/api/cli/feedback/"+url.PathEscape(feedbackID)+"/resolve", agentID, map[string]any{"note": note})
 }
 
 func (g *Gateway) do(ctx context.Context, method, path, agentID string, body any) ([]byte, error) {

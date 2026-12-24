@@ -20,22 +20,37 @@ type fakeService struct {
 	createdTask  planapp.Task
 	dependency   planapp.Dependency
 
-	lastLimit      int
-	lastPlanID     string
-	lastTaskID     string
-	lastDependsOn  string
-	lastTitle      string
-	lastDesc       string
-	lastSpec       string
-	lastActor      string
-	lastAgent      string
-	lastResult     string
-	lastLevel      string
-	lastMessage    string
-	lastPosition   int
-	lastPlanStatus domainplan.Status
-	lastTaskStatus domaintask.Status
-	lastMetadata   map[string]any
+	document         planapp.PlanDocument
+	documentReceipt  planapp.DocumentReceipt
+	feedbackItems    []planapp.FeedbackView
+	feedbackBatch    planapp.FeedbackBatch
+	resolvedFeedback planapp.FeedbackView
+
+	lastLimit            int
+	lastPlanID           string
+	lastTaskID           string
+	lastSectionID        string
+	lastDependsOn        string
+	lastTitle            string
+	lastDesc             string
+	lastSpec             string
+	lastActor            string
+	lastAgent            string
+	lastResult           string
+	lastLevel            string
+	lastMessage          string
+	lastMarkdown         string
+	lastNote             string
+	lastFeedbackID       string
+	lastExpectedRevision int
+	lastPosition         int
+	lastPlanStatus       domainplan.Status
+	lastTaskStatus       domaintask.Status
+	lastMetadata         map[string]any
+	lastSectionInput     planapp.NewSection
+	lastSectionPatch     planapp.SectionPatch
+	lastFeedbackDrafts   []planapp.FeedbackDraft
+	lastOpenOnly         bool
 }
 
 func (f *fakeService) record(name string) error {
@@ -137,4 +152,84 @@ func (f *fakeService) TransitionPlan(_ context.Context, planID string, status do
 func (f *fakeService) TransitionTask(_ context.Context, taskID, agent string, status domaintask.Status, actor string) error {
 	f.lastTaskID, f.lastAgent, f.lastTaskStatus, f.lastActor = taskID, agent, status, actor
 	return f.record("TransitionTask")
+}
+
+func (f *fakeService) GetDocument(_ context.Context, planID string) (planapp.PlanDocument, error) {
+	f.lastPlanID = planID
+	if err := f.record("GetDocument"); err != nil {
+		return planapp.PlanDocument{}, err
+	}
+	return f.document, nil
+}
+
+func (f *fakeService) ReplaceDocument(_ context.Context, planID string, expectedRevision int, markdown, actor string) (planapp.DocumentReceipt, error) {
+	f.lastPlanID, f.lastExpectedRevision, f.lastMarkdown, f.lastActor = planID, expectedRevision, markdown, actor
+	if err := f.record("ReplaceDocument"); err != nil {
+		return planapp.DocumentReceipt{}, err
+	}
+	return f.documentReceipt, nil
+}
+
+func (f *fakeService) AddSection(_ context.Context, planID string, expectedRevision int, input planapp.NewSection, actor string) (planapp.DocumentReceipt, error) {
+	f.lastPlanID, f.lastExpectedRevision, f.lastSectionInput, f.lastActor = planID, expectedRevision, input, actor
+	if err := f.record("AddSection"); err != nil {
+		return planapp.DocumentReceipt{}, err
+	}
+	return f.documentReceipt, nil
+}
+
+func (f *fakeService) UpdateSection(_ context.Context, planID, sectionID string, expectedRevision int, patch planapp.SectionPatch, actor string) (planapp.DocumentReceipt, error) {
+	f.lastPlanID, f.lastSectionID, f.lastExpectedRevision, f.lastSectionPatch, f.lastActor = planID, sectionID, expectedRevision, patch, actor
+	if err := f.record("UpdateSection"); err != nil {
+		return planapp.DocumentReceipt{}, err
+	}
+	return f.documentReceipt, nil
+}
+
+func (f *fakeService) RemoveSection(_ context.Context, planID, sectionID string, expectedRevision int, actor string) (planapp.DocumentReceipt, error) {
+	f.lastPlanID, f.lastSectionID, f.lastExpectedRevision, f.lastActor = planID, sectionID, expectedRevision, actor
+	if err := f.record("RemoveSection"); err != nil {
+		return planapp.DocumentReceipt{}, err
+	}
+	return f.documentReceipt, nil
+}
+
+func (f *fakeService) SubmitPlan(_ context.Context, planID string, expectedRevision int, actor string) (planapp.DocumentReceipt, error) {
+	f.lastPlanID, f.lastExpectedRevision, f.lastActor = planID, expectedRevision, actor
+	if err := f.record("SubmitPlan"); err != nil {
+		return planapp.DocumentReceipt{}, err
+	}
+	return f.documentReceipt, nil
+}
+
+func (f *fakeService) ApproveDocument(_ context.Context, planID string, revision int, actor string) (planapp.DocumentReceipt, error) {
+	f.lastPlanID, f.lastExpectedRevision, f.lastActor = planID, revision, actor
+	if err := f.record("ApproveDocument"); err != nil {
+		return planapp.DocumentReceipt{}, err
+	}
+	return f.documentReceipt, nil
+}
+
+func (f *fakeService) CreateFeedbackBatch(_ context.Context, planID string, drafts []planapp.FeedbackDraft, actor string) (planapp.FeedbackBatch, error) {
+	f.lastPlanID, f.lastFeedbackDrafts, f.lastActor = planID, drafts, actor
+	if err := f.record("CreateFeedbackBatch"); err != nil {
+		return planapp.FeedbackBatch{}, err
+	}
+	return f.feedbackBatch, nil
+}
+
+func (f *fakeService) ListFeedback(_ context.Context, planID string, openOnly bool) ([]planapp.FeedbackView, error) {
+	f.lastPlanID, f.lastOpenOnly = planID, openOnly
+	if err := f.record("ListFeedback"); err != nil {
+		return nil, err
+	}
+	return f.feedbackItems, nil
+}
+
+func (f *fakeService) ResolveFeedback(_ context.Context, feedbackID, note, actor string) (planapp.FeedbackView, error) {
+	f.lastFeedbackID, f.lastNote, f.lastActor = feedbackID, note, actor
+	if err := f.record("ResolveFeedback"); err != nil {
+		return planapp.FeedbackView{}, err
+	}
+	return f.resolvedFeedback, nil
 }

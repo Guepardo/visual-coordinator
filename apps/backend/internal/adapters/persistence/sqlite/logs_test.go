@@ -14,10 +14,7 @@ func TestAddTaskLogAuthorizationAndPersistence(t *testing.T) {
 	if err := repository.AddTaskLog(ctx, "missing", "info", "msg", "worker", nil); !errors.Is(err, planapp.ErrNotFound) {
 		t.Fatalf("expected missing task not found, got %v", err)
 	}
-	planItem, err := repository.CreatePlan(ctx, "MVP", "", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
+	planItem := createApprovedPlan(t, repository, "MVP", "", "actor")
 	item, err := repository.CreateTask(ctx, planItem.ID, "Task", "", 0, "actor")
 	if err != nil {
 		t.Fatal(err)

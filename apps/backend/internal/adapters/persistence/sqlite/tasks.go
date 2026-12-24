@@ -158,12 +158,22 @@ func (r *Repository) CreateTask(ctx context.Context, planID, title, spec string,
 		return planapp.Task{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var exists int
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM plans WHERE id = ?)", planID).Scan(&exists); err != nil {
+	var planStatus string
+	var documentRevision, approvedRevision sql.NullInt64
+	err = tx.QueryRowContext(ctx, `
+		SELECT plans.status, plan_documents.revision, plan_documents.approved_revision
+		FROM plans
+		LEFT JOIN plan_documents ON plan_documents.plan_id = plans.id
+		WHERE plans.id = ?`, planID).Scan(&planStatus, &documentRevision, &approvedRevision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return planapp.Task{}, planapp.ErrNotFound
+	}
+	if err != nil {
 		return planapp.Task{}, err
 	}
-	if exists == 0 {
-		return planapp.Task{}, planapp.ErrNotFound
+	approvedPtr := nullIntPtr(approvedRevision)
+	if err := domainplan.EnsureCanCreateTasks(domainplan.Status(planStatus), int(documentRevision.Int64), approvedPtr); err != nil {
+		return planapp.Task{}, repositoryConflict(err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO tasks (id, plan_id, title, spec, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, taskID, planID, title, spec, task.Pending, position, now, now); err != nil {
 		return planapp.Task{}, fmt.Errorf("create task: %w", err)

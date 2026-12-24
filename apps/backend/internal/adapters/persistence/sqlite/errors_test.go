@@ -19,10 +19,7 @@ func execSQL(t *testing.T, store *Store, query string, args ...any) {
 func setupPlanAndTask(t *testing.T) (*Store, *Repository, string, string) {
 	t.Helper()
 	store, repository := newTestRepository(t)
-	planItem, err := repository.CreatePlan(context.Background(), "MVP", "", "actor")
-	if err != nil {
-		t.Fatal(err)
-	}
+	planItem := createApprovedPlan(t, repository, "MVP", "", "actor")
 	item, err := repository.CreateTask(context.Background(), planItem.ID, "Task", "", 0, "actor")
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +165,7 @@ func TestEventWriteFailuresRollbackState(t *testing.T) {
 			t.Fatal(err)
 		}
 		execSQL(t, store, "DROP TABLE events")
-		if err := repository.TransitionPlan(ctx, planItem.ID, domainplan.Active, "actor"); err == nil {
+		if err := repository.TransitionPlan(ctx, planItem.ID, domainplan.Cancelled, "actor"); err == nil {
 			t.Fatal("expected event failure")
 		}
 		var status string
@@ -182,22 +179,24 @@ func TestEventWriteFailuresRollbackState(t *testing.T) {
 
 	t.Run("create task task event", func(t *testing.T) {
 		store, repository := newTestRepository(t)
-		planItem, err := repository.CreatePlan(ctx, "MVP", "", "actor")
-		if err != nil {
-			t.Fatal(err)
-		}
+		planItem := createApprovedPlan(t, repository, "MVP", "", "actor")
 		execSQL(t, store, "DROP TABLE task_events")
 		if _, err := repository.CreateTask(ctx, planItem.ID, "Task", "", 0, "actor"); err == nil {
 			t.Fatal("expected task event failure")
+		}
+		rows, err := store.db.QueryContext(ctx, "SELECT id FROM tasks")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		if rows.Next() {
+			t.Fatal("task must be rolled back when lifecycle event fails")
 		}
 	})
 
 	t.Run("create task aggregate event", func(t *testing.T) {
 		store, repository := newTestRepository(t)
-		planItem, err := repository.CreatePlan(ctx, "MVP", "", "actor")
-		if err != nil {
-			t.Fatal(err)
-		}
+		planItem := createApprovedPlan(t, repository, "MVP", "", "actor")
 		execSQL(t, store, "DROP TABLE events")
 		if _, err := repository.CreateTask(ctx, planItem.ID, "Task", "", 0, "actor"); err == nil {
 			t.Fatal("expected aggregate event failure")

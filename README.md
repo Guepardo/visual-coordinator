@@ -5,15 +5,16 @@ Visual Coordinator is a desktop application for coordinating and tracking **exec
 ## Goal
 
 - Represent plans as task graphs with dependencies.
-- Let agents/automations create and update plans and tasks through a stable API/CLI.
-- Show current state, event history, and operational logs for each task in the desktop app.
-- Keep business rules (state transitions, dependencies, and consistency) in the backend, outside the UI.
+- Let agents/automations create and update plans, tasks, and a versioned plan markdown document through a stable API/CLI.
+- Let humans review the planning document, send batch feedback, and approve the plan before tasks can be created.
+- Show current state, document changes in real time, event history, and operational logs for each task in the desktop app.
+- Keep business rules (state transitions, dependencies, approval gates, and consistency) in the backend, outside the UI.
 
 ## Architecture (high level)
 
 This project is a monorepo with three main parts:
 
-- **`apps/desktop`**: a **Tauri v2** desktop application with a **React + TypeScript** frontend (Vite, Tailwind CSS v4, shadcn/ui, TanStack Query, React Flow). It renders the UI and consumes the backend over HTTP.
+- **`apps/desktop`**: a **Tauri v2** desktop application with a **React + TypeScript** frontend (Vite, Tailwind CSS v4, shadcn/ui, TanStack Query, React Flow, `react-markdown`/`remark-gfm`, lazy Mermaid). It renders the UI and consumes the backend over HTTP/SSE.
 - **`apps/backend`**: an independent **Go HTTP** server responsible for business rules, **SQLite** persistence, and the REST API.
 - **`apps/cli`**: a **Go CLI** client that calls the HTTP API for agents and automations (no local business rules).
 - **`packages/contracts`**: shared schemas/types (Zod) used to validate contracts consumed by the frontend.
@@ -35,16 +36,19 @@ flowchart TB
   subgraph B[HTTP Backend - Go\napps/backend]
     API[REST API\n127.0.0.1:4317]
     APP[Application\nuse cases]
-    DOM[Domain\nplans, tasks, rules]
+    DOM[Domain\nplans, tasks, documents, rules]
     REPO[SQLite Adapters\nrepositories]
     DB[(SQLite)]
+    HUB[Document Revision Hub\nin-memory SSE]
     API --> APP
     APP --> DOM
     APP --> REPO
+    APP --> HUB
     REPO --> DB
   end
 
   FE -->|GET/POST /api/plans/*\nGET /health| API
+  FE -->|SSE /api/plans/:id/document/events| API
   CLI -->|/api/cli/*| API
   TAURI -.->|starts / monitors / stops sidecar| API
   CONTRACTS[packages/contracts\nZod schemas] -.->|contract validation| FE
@@ -57,8 +61,9 @@ flowchart TB
 - **Tauri shell (`apps/desktop/src-tauri`)**: packages the desktop app. In desktop mode, it builds and starts the backend as a sidecar (`backend-*`) and stops it on exit.
 - **Frontend (`apps/desktop/src`)**: feature-based UI.
   - `app/`: providers, layout (`shadcn/ui` `sidebar-01`), sidebar, and routes (`react-router-dom`).
-  - `features/plans/`: pages, components (React Flow graph), TanStack Query hooks, and HTTP services for the plans domain.
+  - `features/plans/`: pages, components (plan document workspace with TOC/Markdown/Mermaid/feedback, React Flow graph, events), TanStack Query hooks, and HTTP services for the plans domain.
   - `components/ui` and `components/shared`: shadcn/ui primitives and shared components (loading/error/empty states).
+  - Planning UI reads the versioned markdown document, derives the review state (`planning`/`in_review`/`approved`), listens to document revision updates via SSE with a 5s polling fallback, and allows human approval only when the plan is in review.
 
 ```mermaid
 flowchart LR
@@ -77,16 +82,17 @@ flowchart LR
   HOOKS --> SVC
   COMP --> UI
   PAGES --> UI
-  SVC -->|fetch| API[(Backend /api)]
+  SVC -->|fetch| API[(Backend\n/api + SSE)]
 ```
 
 ### HTTP Backend (Go)
 
 - **`src/main.go`**: application composition, port/database configuration, and HTTP server lifecycle.
-- **`internal/domain`**: core entities and rules (plan/task, transitions, invariants).
-- **`internal/application`**: use cases that orchestrate the domain and depend on interfaces.
-- **`internal/adapters/http`**: HTTP handlers/DTOs; translates requests/responses without business rules.
-- **`internal/adapters/persistence/sqlite`**: repository implementations and SQLite access.
+- **`internal/domain`**: core entities and rules (plan/task/document/feedback, transitions, invariants, canonical markdown, review-state derivation).
+- **`internal/application`**: use cases that orchestrate the domain and depend on interfaces (repository and document broadcaster).
+- **`internal/adapters/http`**: HTTP handlers/DTOs (including SSE document events and approval); translates requests/responses without business rules.
+- **`internal/adapters/persistence/sqlite`**: repository implementations, transactions, migrations, and SQLite access.
+- **`internal/infrastructure/events`**: in-memory per-plan hub that publishes `{revision}` after committed document mutations.
 
 ```mermaid
 flowchart LR
@@ -141,6 +147,31 @@ Used by an execution agent to claim work, report progress, and publish results:
 - `vc task result <task-id> --value <text> [--agent <id>]` — publish the task result/output.
 - `vc task log <task-id> --message <text> [--level <level>] [--agent <id>]` — append an operational log entry for the task.
 
+### Planning document commands
+
+Used by a planning agent to build and revise the versioned plan markdown document and to
+resolve human feedback. The human approval has no CLI command: it is exclusive to the
+desktop UI (`POST /api/plans/:planId/document/approve`). Every mutation requires
+`--if-revision` and prints a minimal receipt (`revision`, optional `section_id`).
+
+- `vc plan doc outline <plan-id>` — show document revision, review state, and section metadata.
+- `vc plan doc show <plan-id> [--section <section-id>]` — print the canonical markdown (or one section).
+- `vc plan doc replace <plan-id> --if-revision N --file -|path` — replace the whole document (parses headings into sections).
+- `vc plan doc add <plan-id> --if-revision N --heading <text> [--level N] [--after <section-id>] --file -|path` — add a section.
+- `vc plan doc set <plan-id> <section-id> --if-revision N [--heading <text>] [--level N] --file -|path` — replace a section body and optionally heading/level.
+- `vc plan doc append <plan-id> <section-id> --if-revision N --file -|path` — append markdown to a section body.
+- `vc plan doc remove <plan-id> <section-id> --if-revision N` — remove a section.
+- `vc plan submit <plan-id> --if-revision N` — submit the current revision for human review.
+- `vc plan feedback list <plan-id> [--open]` — list human feedback for the plan.
+- `vc plan feedback resolve <feedback-id> [--note "..."]` — mark an open feedback item as addressed.
+
+`--file -` reads raw markdown from stdin; a file path reads it from disk. Document limits
+(128 KiB total, 32 KiB per section, 100 sections, UTF-8 without NUL), revision checks,
+review-state gates, and permissions are enforced by the backend.
+
+Task creation (`vc task create`) is gated: it only succeeds for an `active` plan whose
+document revision is approved.
+
 ### Examples
 
 ```sh
@@ -150,6 +181,15 @@ vc task create <plan-id> --title "Build backend" --spec "Compile and test the Go
 vc task create <plan-id> --title "Run smoke tests" --spec "Validate the desktop flow"
 vc task dependency add <smoke-task-id> --depends-on <build-task-id>
 vc plan transition <plan-id> --to <status>
+
+# Planning agent: write, submit, and address feedback
+vc plan doc replace <plan-id> --if-revision 0 --file plan.md
+vc plan doc outline <plan-id>
+vc plan submit <plan-id> --if-revision 1
+vc plan feedback list <plan-id> --open
+vc plan feedback resolve <feedback-id> --note "Adjusted section wording"
+vc plan doc set <plan-id> <section-id> --if-revision 2 --file section.md
+vc plan submit <plan-id> --if-revision 3
 
 # Worker: execute an assigned task
 export VISUAL_COORDINATOR_AGENT_ID=worker-1
@@ -196,7 +236,14 @@ Recommended flow:
 - `GET /api/plans` — list plans (includes a summary of running tasks).
 - `GET /api/plans/:planId` — aggregated plan detail (tasks, dependencies, events).
 - `GET /api/plans/:planId/tasks/:taskId` — task detail (relationships, events, logs).
-- `/api/cli/...` — command endpoints used by the CLI/agents (plan/task creation, transitions, dependencies, assignment, result, logs).
+- `GET /api/plans/:planId/document` — current plan document snapshot (`revision`, derived `review_state`, canonical `markdown`, `sections`).
+- `GET /api/plans/:planId/document/events` — SSE stream publishing `{revision}` after committed document mutations/approval.
+- `POST /api/plans/:planId/document/approve` with `{revision}` — human approval bound to the submitted revision; activates the plan atomically.
+- `GET /api/plans/:planId/feedback` — list human feedback (`?open=true` filters open items).
+- `POST /api/plans/:planId/feedback` — submit an atomic feedback batch `{items:[{section_id, excerpt, comment}]}` (1–50 items).
+- `/api/cli/...` — command endpoints used by the CLI/agents (plan/task creation, transitions, dependencies, assignment, result, logs, document replace/sections/submit, feedback resolve).
+
+Errors use the standard envelope `{error:{code,message}}` with codes `not_found`, `invalid_request`, `conflict`, `forbidden`, and `internal_error`; revision conflicts also include `current_revision`.
 
 ## Development
 
@@ -222,6 +269,7 @@ Useful environment variables (see `.env.example`): `PORT` (default `4317`) and `
 
 - [`docs/architecture/overview.md`](docs/architecture/overview.md) — architecture overview
 - [`docs/architecture/frontend.md`](docs/architecture/frontend.md) — frontend architecture
+- [`docs/architecture/backend-class-diagrams.md`](docs/architecture/backend-class-diagrams.md) — backend class diagrams (before/after and planning workflow)
 - [`docs/architecture/sidecar.md`](docs/architecture/sidecar.md) — Tauri/sidecar integration
-- [`docs/decisions/`](docs/decisions/) — architectural decisions (ADRs)
+- [`docs/decisions/README.md`](docs/decisions/README.md) — architectural decisions (ADRs, including ADR-004 planning workflow)
 - [`AGENTS.md`](AGENTS.md) — guidelines for agents/developers
